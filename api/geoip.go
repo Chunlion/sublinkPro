@@ -355,6 +355,7 @@ func downloadGeoIPFileWithProgress(url string, useProxy bool, proxyLink string, 
 	if err != nil {
 		return fmt.Errorf("创建 HTTP 客户端失败: %v", err)
 	}
+	defer utils.CloseHTTPClient(client)
 
 	// 发起请求
 	if showConsoleProgress {

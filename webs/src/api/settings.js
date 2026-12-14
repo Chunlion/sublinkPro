@@ -257,100 +257,119 @@ export function restoreWebDAVBackup(data) {
   });
 }
 
-export function getSocks5Settings() {
+export function getLocalBackupSettings() {
   return request({
-    url: '/v1/settings/socks5',
+    url: '/v1/backup/local',
     method: 'get'
   });
 }
 
-export function updateSocks5Settings(data) {
+export function updateLocalBackupSettings(data) {
   return request({
-    url: '/v1/settings/socks5',
+    url: '/v1/backup/local',
     method: 'post',
     data
   });
 }
 
-export function stopSocks5() {
+export function createLocalBackup() {
   return request({
-    url: '/v1/settings/socks5/stop',
-    method: 'post'
+    url: '/v1/backup/local/create',
+    method: 'post',
+    timeout: 0
   });
 }
 
-export function getSocks5Status() {
-  return request({ url: '/v1/settings/socks5/status', method: 'get' });
+export function listLocalBackups() {
+  return request({
+    url: '/v1/backup/local/files',
+    method: 'get'
+  });
 }
 
-export function getSocks5Listeners() {
-  return request({ url: '/v1/settings/socks5/listeners', method: 'get' });
+export function downloadSystemBackup() {
+  return request({
+    url: '/v1/backup/download',
+    method: 'get',
+    responseType: 'blob',
+    timeout: 0
+  });
 }
 
-export function createSocks5Listener(data) {
-  return request({ url: '/v1/settings/socks5/listeners', method: 'post', data });
+export function downloadLocalBackup(filename) {
+  return request({
+    url: '/v1/backup/local/download',
+    method: 'get',
+    params: { filename },
+    responseType: 'blob',
+    timeout: 0
+  });
 }
 
-export function updateSocks5Listener(id, data) {
-  return request({ url: `/v1/settings/socks5/listeners/${encodeURIComponent(id)}`, method: 'put', data });
+export function restoreLocalBackup(data) {
+  return request({
+    url: '/v1/backup/local/restore',
+    method: 'post',
+    data,
+    timeout: 0
+  });
 }
 
-export function deleteSocks5Listener(id) {
-  return request({ url: `/v1/settings/socks5/listeners/${encodeURIComponent(id)}`, method: 'delete' });
+export function getS3BackupSettings() {
+  return request({
+    url: '/v1/backup/s3',
+    method: 'get'
+  });
 }
 
-export function getSocks5Accounts() {
-  return request({ url: '/v1/settings/socks5/accounts', method: 'get' });
+export function updateS3BackupSettings(data) {
+  return request({
+    url: '/v1/backup/s3',
+    method: 'post',
+    data
+  });
 }
 
-export function createSocks5Account(data) {
-  return request({ url: '/v1/settings/socks5/accounts', method: 'post', data });
+export function testS3Backup(data) {
+  return request({
+    url: '/v1/backup/s3/test',
+    method: 'post',
+    data,
+    timeout: 0
+  });
 }
 
-export function updateSocks5Account(id, data) {
-  return request({ url: `/v1/settings/socks5/accounts/${encodeURIComponent(id)}`, method: 'put', data });
+export function uploadS3Backup() {
+  return request({
+    url: '/v1/backup/s3/upload',
+    method: 'post',
+    timeout: 0
+  });
 }
 
-export function deleteSocks5Account(id) {
-  return request({ url: `/v1/settings/socks5/accounts/${encodeURIComponent(id)}`, method: 'delete' });
+export function listS3Backups() {
+  return request({
+    url: '/v1/backup/s3/files',
+    method: 'get',
+    timeout: 0
+  });
 }
 
-export function getSocks5RoutingProfiles() {
-  return request({ url: '/v1/settings/socks5/profiles', method: 'get' });
+export function downloadS3Backup(filename) {
+  return request({
+    url: '/v1/backup/s3/download',
+    method: 'get',
+    params: { filename },
+    responseType: 'blob',
+    timeout: 0
+  });
 }
 
-export function createSocks5RoutingProfile(data) {
-  return request({ url: '/v1/settings/socks5/profiles', method: 'post', data });
-}
-
-export function updateSocks5RoutingProfile(id, data) {
-  return request({ url: `/v1/settings/socks5/profiles/${encodeURIComponent(id)}`, method: 'put', data });
-}
-
-export function deleteSocks5RoutingProfile(id) {
-  return request({ url: `/v1/settings/socks5/profiles/${encodeURIComponent(id)}`, method: 'delete' });
-}
-
-export function getSocks5RoutingSnapshot(params) {
-  return request({ url: '/v1/settings/socks5/routing', method: 'get', params });
-}
-
-export function resetSocks5RuntimeStats() {
-  return request({ url: '/v1/settings/socks5/routing/reset', method: 'post' });
-}
-
-export function getSocks5Connections() {
-  return request({ url: '/v1/settings/socks5/connections', method: 'get' });
-}
-
-export function closeSocks5Connection(id) {
-  return request({ url: `/v1/settings/socks5/connections/${encodeURIComponent(id)}`, method: 'delete' });
-}
-
-export function closeAllSocks5Connections() {
-  return request({ url: '/v1/settings/socks5/connections', method: 'delete' });
-}
-
-export function probeSocks5Health() {
-  return request({ url: '/v1/settings/socks5/health/probe', method: 'post' });
+export function restoreS3Backup(data) {
+  return request({
+    url: '/v1/backup/s3/restore',
+    method: 'post',
+    data,
+    timeout: 0
+  });
 }

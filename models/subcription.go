@@ -24,6 +24,7 @@ func init() {
 }
 
 type Subcription struct {
+	DefaultMaxDevices     int `gorm:"default:0" json:"DefaultMaxDevices"`
 	ID                    int
 	Name                  string
 	Config                string    `gorm:"embedded"`
@@ -121,6 +122,13 @@ type SubcriptionScript struct {
 type NodeWithSort struct {
 	Node
 	Sort int `json:"Sort"`
+}
+
+func (node NodeWithSort) MarshalJSON() ([]byte, error) {
+	return json.Marshal(struct {
+		nodeJSONResponse
+		Sort int `json:"Sort"`
+	}{nodeJSONResponse: node.jsonResponse(), Sort: node.Sort})
 }
 
 // InitSubcriptionCache 初始化订阅缓存
@@ -260,6 +268,7 @@ func (sub *Subcription) Update() error {
 		"name":                     sub.Name,
 		"config":                   sub.Config,
 		"create_date":              sub.CreateDate,
+		"default_max_devices":      sub.DefaultMaxDevices,
 		"ip_whitelist":             sub.IPWhitelist,
 		"ip_blacklist":             sub.IPBlacklist,
 		"delay_time":               sub.DelayTime,
@@ -1108,6 +1117,17 @@ func (sub *Subcription) Del() error {
 		tx.Rollback()
 		return err
 	}
+	// Delete devices under the same share-row locks used by admission.
+	for _, share := range subscriptionShares {
+		if _, err := lockShare(tx, share.ID); err != nil {
+			tx.Rollback()
+			return err
+		}
+		if err := tx.Where("share_id = ?", share.ID).Delete(&ShareDevice{}).Error; err != nil {
+			tx.Rollback()
+			return err
+		}
+	}
 	// 删除关联的订阅分享
 	if err := tx.Where("subscription_id = ?", sub.ID).Delete(&SubscriptionShare{}).Error; err != nil {
 		tx.Rollback()
@@ -1134,7 +1154,7 @@ func (sub *Subcription) Del() error {
 		subLogsCache.Delete(subLog.ID)
 	}
 	for _, subscriptionShare := range subscriptionShares {
-		subscriptionShareCache.Delete(subscriptionShare.ID)
+		invalidateSubscriptionShareCache(subscriptionShare.ID)
 	}
 	for _, chainRule := range chainRules {
 		chainRuleCache.Delete(chainRule.ID)
@@ -1147,6 +1167,7 @@ func (sub *Subcription) Del() error {
 func (sub *Subcription) Copy() (*Subcription, error) {
 	// 创建新订阅对象，复制所有配置字段
 	newSub := &Subcription{
+		DefaultMaxDevices:     sub.DefaultMaxDevices,
 		Name:                  sub.Name + "_复制",
 		Config:                sub.Config,
 		CreateDate:            time.Now().Format("2006-01-02 15:04:05"),
@@ -1446,6 +1467,24 @@ type PreviewNode struct {
 	PreviewLink  string `json:"PreviewLink"`  // 预览链接（应用重命名后）
 	Protocol     string `json:"Protocol"`     // 协议类型
 	CountryFlag  string `json:"CountryFlag"`  // 国旗 emoji
+}
+
+func (node PreviewNode) MarshalJSON() ([]byte, error) {
+	return json.Marshal(struct {
+		nodeJSONResponse
+		OriginalName string `json:"OriginalName"`
+		PreviewName  string `json:"PreviewName"`
+		PreviewLink  string `json:"PreviewLink"`
+		Protocol     string `json:"Protocol"`
+		CountryFlag  string `json:"CountryFlag"`
+	}{
+		nodeJSONResponse: node.jsonResponse(),
+		OriginalName:     node.OriginalName,
+		PreviewName:      node.PreviewName,
+		PreviewLink:      node.PreviewLink,
+		Protocol:         node.Protocol,
+		CountryFlag:      node.CountryFlag,
+	})
 }
 
 // PreviewResult 预览结果结构体

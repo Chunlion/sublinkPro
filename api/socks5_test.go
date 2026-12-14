@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -81,6 +83,7 @@ func TestUpdateSocks5SettingsPersistsAndMasksPassword(t *testing.T) {
 		"candidateSources":             []string{"airport-a"},
 		"candidateProtocols":           []string{"VLESS", "trojan"},
 		"candidateCountries":           []string{"jp", "US"},
+		"candidateTags":                []string{" Premium ", "Premium", "premium", "", "备用"},
 		"stickySessionEnabled":         true,
 		"stickySessionMode":            "client_ip",
 		"stickySessionTtlSeconds":      900,
@@ -97,6 +100,9 @@ func TestUpdateSocks5SettingsPersistsAndMasksPassword(t *testing.T) {
 	}
 	if !strings.Contains(body, `"candidateGroups":["premium","backup"]`) || !strings.Contains(body, `"candidateCountries":["JP","US"]`) {
 		t.Fatalf("response missing normalized candidate pool: %s", body)
+	}
+	if !strings.Contains(body, `"candidateTags":["Premium","premium","备用"]`) {
+		t.Fatalf("response missing normalized candidate tags: %s", body)
 	}
 	loaded, err := socks5service.LoadConfig()
 	if err != nil {
@@ -116,6 +122,9 @@ func TestUpdateSocks5SettingsPersistsAndMasksPassword(t *testing.T) {
 	}
 	if len(loaded.CandidateGroups) != 2 || loaded.CandidateGroups[0] != "premium" || loaded.CandidateSources[0] != "airport-a" || loaded.CandidateProtocols[0] != "vless" || loaded.CandidateCountries[0] != "JP" {
 		t.Fatalf("unexpected candidate pool settings: %+v", loaded)
+	}
+	if !reflect.DeepEqual(loaded.CandidateTags, []string{"Premium", "premium", "备用"}) {
+		t.Fatalf("unexpected stored candidate tags: %v", loaded.CandidateTags)
 	}
 	if !loaded.StickySessionEnabled || loaded.StickySessionMode != "client_ip" || loaded.StickySessionTTLSeconds != 900 {
 		t.Fatalf("unexpected sticky session settings: %+v", loaded)
@@ -159,6 +168,7 @@ func TestUpdateSocks5SettingsPreservesPhaseTwoFieldsForLegacyRequest(t *testing.
 		CandidateSources:           []string{"airport-a"},
 		CandidateProtocols:         []string{"vless"},
 		CandidateCountries:         []string{"JP"},
+		CandidateTags:              []string{"Premium"},
 		StickySessionEnabled:       true,
 		StickySessionMode:          "client_ip",
 		StickySessionTTLSeconds:    1200,
@@ -189,6 +199,9 @@ func TestUpdateSocks5SettingsPreservesPhaseTwoFieldsForLegacyRequest(t *testing.
 	if !reflect.DeepEqual(loaded.CandidateGroups, []string{"premium"}) || !reflect.DeepEqual(loaded.CandidateSources, []string{"airport-a"}) || !reflect.DeepEqual(loaded.CandidateProtocols, []string{"vless"}) || !reflect.DeepEqual(loaded.CandidateCountries, []string{"JP"}) {
 		t.Fatalf("legacy request overwrote candidate pool fields: %+v", loaded)
 	}
+	if !reflect.DeepEqual(loaded.CandidateTags, []string{"Premium"}) {
+		t.Fatalf("legacy request overwrote candidate tags: %v", loaded.CandidateTags)
+	}
 	if !loaded.StickySessionEnabled || loaded.StickySessionMode != "client_ip" || loaded.StickySessionTTLSeconds != 1200 {
 		t.Fatalf("legacy request overwrote sticky session fields: %+v", loaded)
 	}
@@ -204,6 +217,7 @@ func TestUpdateSocks5SettingsPreservesPhaseTwoFieldsForLegacyRequest(t *testing.
 		"candidateSources":     []string{},
 		"candidateProtocols":   []string{},
 		"candidateCountries":   []string{},
+		"candidateTags":        []string{},
 		"stickySessionEnabled": false,
 	}, UpdateSocks5Settings)
 	if clearRecorder.Code != http.StatusOK {
@@ -213,7 +227,7 @@ func TestUpdateSocks5SettingsPreservesPhaseTwoFieldsForLegacyRequest(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cleared.CandidateGroups) != 0 || len(cleared.CandidateSources) != 0 || len(cleared.CandidateProtocols) != 0 || len(cleared.CandidateCountries) != 0 {
+	if len(cleared.CandidateGroups) != 0 || len(cleared.CandidateSources) != 0 || len(cleared.CandidateProtocols) != 0 || len(cleared.CandidateCountries) != 0 || len(cleared.CandidateTags) != 0 {
 		t.Fatalf("explicit empty candidate pool did not clear settings: %+v", cleared)
 	}
 	if cleared.StickySessionEnabled {
@@ -246,6 +260,9 @@ func TestGetSocks5StatusAndConnectionsRequireAdmin(t *testing.T) {
 	if !strings.Contains(statusRecorder.Body.String(), `"activeConnections":0`) || !strings.Contains(statusRecorder.Body.String(), `"health"`) {
 		t.Fatalf("status response missing gateway stats or health: %s", statusRecorder.Body.String())
 	}
+	if strings.Contains(statusRecorder.Body.String(), `"nodes"`) || strings.Contains(statusRecorder.Body.String(), `"config"`) {
+		t.Fatalf("status response includes configuration or node details: %s", statusRecorder.Body.String())
+	}
 	connectionsRecorder := performSocks5JSONRequest(t, "admin", http.MethodGet, nil, GetSocks5Connections)
 	if connectionsRecorder.Code != http.StatusOK {
 		t.Fatalf("connections endpoint code = %d, body = %s", connectionsRecorder.Code, connectionsRecorder.Body.String())
@@ -253,11 +270,71 @@ func TestGetSocks5StatusAndConnectionsRequireAdmin(t *testing.T) {
 	if !strings.Contains(connectionsRecorder.Body.String(), `"data":[]`) {
 		t.Fatalf("connections response should be empty: %s", connectionsRecorder.Body.String())
 	}
-	for _, handler := range []func(*gin.Context){GetSocks5Status, GetSocks5Connections} {
+	for _, handler := range []func(*gin.Context){GetSocks5Status, GetSocks5Connections, GetProxyGatewayHealth, StartProxyGateway, StopSocks5} {
 		recorder := performSocks5JSONRequest(t, "member", http.MethodGet, nil, handler)
 		if recorder.Code != http.StatusForbidden {
 			t.Fatalf("non-admin status = %d, want %d", recorder.Code, http.StatusForbidden)
 		}
+	}
+}
+
+func TestProxyGatewayReportsSavedSettingsAfterBindFailureAndCanResume(t *testing.T) {
+	setupBackupAPITestDB(t)
+	manager := socks5service.DefaultManager()
+	manager.Stop()
+	t.Cleanup(manager.Stop)
+	t.Setenv("SUBLINK_API_ENCRYPTION_KEY", "socks5-test-key-0123456789abcdef0123456789")
+
+	disabled := performSocks5JSONRequest(t, "admin", http.MethodPost, nil, StartProxyGateway)
+	if !strings.Contains(disabled.Body.String(), "settings.socks5.api.gatewayDisabled") {
+		t.Fatalf("unexpected start while disabled: %s", disabled.Body.String())
+	}
+	var listenConfig net.ListenConfig
+	occupied, err := listenConfig.Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = occupied.Close() })
+	address, ok := occupied.Addr().(*net.TCPAddr)
+	if !ok {
+		t.Fatalf("unexpected listener address %T", occupied.Addr())
+	}
+	port := address.Port
+	payload := map[string]any{
+		"enabled": true, "listenAddress": "127.0.0.1", "port": port,
+		"requireAuth": true, "username": "proxy-user", "password": "test-bind-password",
+	}
+	failed := performSocks5JSONRequest(t, "admin", http.MethodPost, payload, UpdateSocks5Settings)
+	body := failed.Body.String()
+	for _, fragment := range []string{"settings.socks5.api.applyFailed", `"settings":{`, `"hasPassword":true`, `"running":false`} {
+		if !strings.Contains(body, fragment) {
+			t.Fatalf("missing %q from apply failure: %s", fragment, body)
+		}
+	}
+	if strings.Contains(body, "test-bind-password") || strings.Contains(body, `"password"`) {
+		t.Fatalf("apply failure included a password: %s", body)
+	}
+	if err := occupied.Close(); err != nil {
+		t.Fatal(err)
+	}
+	resumed := performSocks5JSONRequest(t, "admin", http.MethodPost, nil, StartProxyGateway)
+	if !strings.Contains(resumed.Body.String(), `"running":true`) {
+		t.Fatalf("start did not apply saved settings: %s", resumed.Body.String())
+	}
+	stopped := performSocks5JSONRequest(t, "admin", http.MethodPost, nil, StopSocks5)
+	if !strings.Contains(stopped.Body.String(), `"enabled":true,"running":false`) {
+		t.Fatalf("stop did not preserve the saved enable state: %s", stopped.Body.String())
+	}
+
+	// Either ordering of the two commands must leave the disabled gateway stopped.
+	payload["enabled"] = false
+	var commands sync.WaitGroup
+	commands.Go(func() { performSocks5JSONRequest(t, "admin", http.MethodPost, nil, StartProxyGateway) })
+	commands.Go(func() { performSocks5JSONRequest(t, "admin", http.MethodPost, payload, UpdateSocks5Settings) })
+	commands.Wait()
+	status := performSocks5JSONRequest(t, "admin", http.MethodGet, nil, GetSocks5Status)
+	if !strings.Contains(status.Body.String(), `"enabled":false,"running":false`) {
+		t.Fatalf("concurrent start and disable left an inconsistent status: %s", status.Body.String())
 	}
 }
 
@@ -286,7 +363,11 @@ func TestSocks5RoutingEndpointsRequireAdmin(t *testing.T) {
 	if reset.Code != http.StatusOK || !strings.Contains(reset.Body.String(), "runtimeReset") {
 		t.Fatalf("unexpected runtime reset response: status=%d body=%s", reset.Code, reset.Body.String())
 	}
-	for _, handler := range []func(*gin.Context){GetSocks5RoutingSnapshot, ResetSocks5RuntimeStats} {
+	gatewayReset := performSocks5JSONRequest(t, "admin", http.MethodPost, nil, ResetProxyGatewayStats)
+	if gatewayReset.Code != http.StatusOK || !strings.Contains(gatewayReset.Body.String(), `"code":409`) || !strings.Contains(gatewayReset.Body.String(), "monitorGatewayUnavailable") {
+		t.Fatalf("unexpected gateway reset response while stopped: status=%d body=%s", gatewayReset.Code, gatewayReset.Body.String())
+	}
+	for _, handler := range []func(*gin.Context){GetSocks5RoutingSnapshot, ResetSocks5RuntimeStats, ResetProxyGatewayStats} {
 		recorder := performSocks5JSONRequest(t, "member", http.MethodGet, nil, handler)
 		if recorder.Code != http.StatusForbidden {
 			t.Fatalf("non-admin routing status = %d, want %d", recorder.Code, http.StatusForbidden)
@@ -298,18 +379,27 @@ func TestSocks5RoutingProfileCRUD(t *testing.T) {
 	setupBackupAPITestDB(t)
 	socks5service.DefaultManager().Stop()
 
+	legacy := performSocks5JSONRequest(t, "admin", http.MethodGet, nil, GetSocks5Settings)
+	if legacy.Code != http.StatusOK || !strings.Contains(legacy.Body.String(), `"candidateTags":[]`) {
+		t.Fatalf("settings without saved candidate tags status=%d body=%s", legacy.Code, legacy.Body.String())
+	}
+
 	create := performSocks5JSONRequest(t, "admin", http.MethodPost, map[string]any{
 		"id": "japan", "name": "Japan", "enabled": true, "selection": "smart",
 		"maxAttempts": 3, "dialTimeoutSeconds": 15, "failureCooldownSeconds": 30,
-		"candidateCountries": []string{"jp"}, "stickySessionEnabled": true, "stickySessionTtlSeconds": 900,
+		"candidateCountries": []string{"jp"}, "candidateTags": []string{"Premium"},
+		"stickySessionEnabled": true, "stickySessionTtlSeconds": 900,
 	}, CreateSocks5RoutingProfile)
-	if create.Code != http.StatusOK || !strings.Contains(create.Body.String(), `"id":"japan"`) {
+	if create.Code != http.StatusOK || !strings.Contains(create.Body.String(), `"id":"japan"`) || !strings.Contains(create.Body.String(), `"candidateTags":["Premium"]`) {
 		t.Fatalf("create profile status=%d body=%s", create.Code, create.Body.String())
 	}
 
 	list := performSocks5JSONRequest(t, "admin", http.MethodGet, nil, ListSocks5RoutingProfiles)
 	if list.Code != http.StatusOK || !strings.Contains(list.Body.String(), `"id":"default"`) || !strings.Contains(list.Body.String(), `"id":"japan"`) {
 		t.Fatalf("list profiles status=%d body=%s", list.Code, list.Body.String())
+	}
+	if !strings.Contains(list.Body.String(), `"candidateTags":["Premium"]`) {
+		t.Fatalf("list profiles missing saved candidate tags: %s", list.Body.String())
 	}
 
 	update := performSocks5JSONRequestWithParams(t, "admin", http.MethodPut, map[string]any{
@@ -319,6 +409,9 @@ func TestSocks5RoutingProfileCRUD(t *testing.T) {
 	}, gin.Params{{Key: "id", Value: "japan"}}, UpdateSocks5RoutingProfile)
 	if update.Code != http.StatusOK || !strings.Contains(update.Body.String(), `"name":"Japan Premium"`) || !strings.Contains(update.Body.String(), `"selection":"round_robin"`) {
 		t.Fatalf("update profile status=%d body=%s", update.Code, update.Body.String())
+	}
+	if !strings.Contains(update.Body.String(), `"candidateTags":[]`) {
+		t.Fatalf("profile replacement did not clear omitted candidate tags: %s", update.Body.String())
 	}
 
 	remove := performSocks5JSONRequestWithParams(t, "admin", http.MethodDelete, nil, gin.Params{{Key: "id", Value: "japan"}}, DeleteSocks5RoutingProfile)
@@ -434,5 +527,46 @@ func TestSocks5ProfileDeletionRejectsReferencedAccountOrListener(t *testing.T) {
 	remove = performSocks5JSONRequestWithParams(t, "admin", http.MethodDelete, nil, gin.Params{{Key: "id", Value: "japan"}}, DeleteSocks5RoutingProfile)
 	if remove.Code != http.StatusOK || !strings.Contains(remove.Body.String(), "referenced") {
 		t.Fatalf("listener-referenced profile was deleted: status=%d body=%s", remove.Code, remove.Body.String())
+	}
+}
+
+func TestSocks5ListenerProtocolCompatibility(t *testing.T) {
+	setupBackupAPITestDB(t)
+	socks5service.DefaultManager().Stop()
+	create := performSocks5JSONRequest(t, "admin", http.MethodPost, map[string]any{
+		"id": "http-proxy", "enabled": false, "protocol": "http", "listenAddress": "127.0.0.1", "port": 17890, "defaultProfileId": "default",
+	}, CreateSocks5Listener)
+	if !strings.Contains(create.Body.String(), `"protocol":"http"`) {
+		t.Fatalf("HTTP listener create: %s", create.Body.String())
+	}
+	params := gin.Params{{Key: "id", Value: "http-proxy"}}
+	// Old clients omit the new field during an otherwise full update.
+	update := performSocks5JSONRequestWithParams(t, "admin", http.MethodPut, map[string]any{
+		"enabled": false, "listenAddress": "127.0.0.1", "port": 17891, "defaultProfileId": "default",
+	}, params, UpdateSocks5Listener)
+	if !strings.Contains(update.Body.String(), `"protocol":"http"`) {
+		t.Fatalf("old PUT downgraded protocol: %s", update.Body.String())
+	}
+	bad := performSocks5JSONRequestWithParams(t, "admin", http.MethodPut, map[string]any{
+		"enabled": false, "protocol": "invalid", "listenAddress": "127.0.0.1", "port": 17891, "defaultProfileId": "default",
+	}, params, UpdateSocks5Listener)
+	if !strings.Contains(bad.Body.String(), "protocol must be") {
+		t.Fatalf("unknown protocol accepted: %s", bad.Body.String())
+	}
+	cfg, err := socks5service.LoadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	listeners, err := socks5service.LoadListeners(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, listener := range listeners {
+		if listener.ID == "default" && listener.Protocol != "socks5" {
+			t.Fatalf("legacy default changed: %+v", listener)
+		}
+		if listener.ID == "http-proxy" && listener.Protocol != "http" {
+			t.Fatalf("invalid PUT modified saved protocol: %+v", listener)
+		}
 	}
 }

@@ -1,5 +1,5 @@
 import { lazy } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 
 // project imports
 import MainLayout from 'layout/MainLayout';
@@ -13,6 +13,7 @@ const NodeMapPage = Loadable(lazy(() => import('views/dashboard/NodeMap')));
 // views routing
 const NodeList = Loadable(lazy(() => import('views/nodes')));
 const SubscriptionList = Loadable(lazy(() => import('views/subscriptions')));
+const RuleProvidersPage = Loadable(lazy(() => import('views/rule-providers')));
 const TemplateList = Loadable(lazy(() => import('views/templates')));
 const ScriptList = Loadable(lazy(() => import('views/scripts')));
 const AccessKeyList = Loadable(lazy(() => import('views/accesskeys')));
@@ -25,7 +26,12 @@ const CountryRulesPage = Loadable(lazy(() => import('views/country-rules')));
 const WebhookList = Loadable(lazy(() => import('views/webhooks')));
 const AirportList = Loadable(lazy(() => import('views/airports')));
 const NodeCheckList = Loadable(lazy(() => import('views/node-check')));
-const Socks5GatewayPage = Loadable(lazy(() => import('views/socks5')));
+const ProxyGatewayPage = Loadable(lazy(() => import('views/socks5')));
+
+function ProxyGatewayBookmark() {
+  const { search, hash } = useLocation();
+  return <Navigate to={{ pathname: '/system/proxy-gateway', search, hash }} replace />;
+}
 // ==============================|| MAIN ROUTING ||==============================  //
 
 const MainRoutes = {
@@ -71,6 +77,10 @@ const MainRoutes = {
         {
           path: 'subs',
           element: <SubscriptionList />
+        },
+        {
+          path: 'rule-providers',
+          element: <RuleProvidersPage />
         },
         {
           path: 'templates',
@@ -127,7 +137,11 @@ const MainRoutes = {
         },
         {
           path: 'socks5',
-          element: <Socks5GatewayPage />
+          element: <ProxyGatewayBookmark />
+        },
+        {
+          path: 'proxy-gateway',
+          element: <ProxyGatewayPage />
         }
       ]
     }

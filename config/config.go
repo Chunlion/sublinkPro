@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"log"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -14,6 +15,11 @@ import (
 
 // 环境变量前缀
 const envPrefix = "SUBLINK_"
+
+const (
+	APIEncryptionKeySetting      = "api_encryption_key"
+	LocalAPIEncryptionKeySetting = "local_api_encryption_key"
+)
 
 // 默认配置值
 const (
@@ -56,6 +62,7 @@ type AppConfig struct {
 	LoginBanDuration   int      `yaml:"login_ban_duration"`   // 登录失败封禁时间(分钟)
 	DSN                string   `yaml:"dsn"`                  // 数据库 DSN（支持 sqlite/mysql/postgres）
 	DBPath             string   `yaml:"db_path"`              // 本地数据目录 / SQLite 默认数据库目录
+	BackupPath         string   `yaml:"backup_path"`          // 本地备份目录（为空时与数据目录同级）
 	LogPath            string   `yaml:"log_path"`             // 日志目录
 	LogLevel           string   `yaml:"log_level"`            // 日志等级 (debug/info/warn/error/fatal)
 	GeoIPPath          string   `yaml:"geoip_path"`           // GeoIP数据库路径
@@ -66,6 +73,8 @@ type AppConfig struct {
 	WebBasePath        string   `yaml:"web_base_path"`        // 前端基础路径（用于隐藏站点入口）
 	TrustedProxies     []string `yaml:"trusted_proxies"`      // 可信反向代理列表（支持 IP/CIDR）
 	MFAResetSecret     string   `yaml:"-"`
+
+	localAPIEncryptionKey string
 }
 
 // CommandLineConfig 命令行配置（仅存储用户指定的值）
@@ -73,6 +82,7 @@ type CommandLineConfig struct {
 	Port       int
 	DSN        string
 	DBPath     string
+	BackupPath string
 	LogPath    string
 	LogLevel   string
 	ConfigFile string
@@ -121,6 +131,24 @@ func GetDBPath() string {
 	}
 	// 默认值
 	return DefaultDBPath
+}
+
+// GetBackupPath 获取本地备份目录，未指定时使用实际数据目录同级的 backups/。
+func GetBackupPath() string {
+	dbPath := GetDBPath()
+	configMutex.RLock()
+	defer configMutex.RUnlock()
+
+	if globalConfig != nil && globalConfig.BackupPath != "" {
+		return globalConfig.BackupPath
+	}
+	if cmdConfig != nil && cmdConfig.BackupPath != "" {
+		return cmdConfig.BackupPath
+	}
+	if envPath := os.Getenv(envPrefix + "BACKUP_PATH"); envPath != "" {
+		return envPath
+	}
+	return filepath.Join(dbPath, "..", "backups")
 }
 
 // GetLogPath 获取日志路径（在初始化前可用）
@@ -275,6 +303,17 @@ func Get() *AppConfig {
 	return globalConfig
 }
 
+// GetExpireDays 获取登录令牌的有效天数。
+func GetExpireDays() int {
+	configMutex.RLock()
+	defer configMutex.RUnlock()
+
+	if globalConfig != nil && globalConfig.ExpireDays > 0 {
+		return globalConfig.ExpireDays
+	}
+	return DefaultExpireDays
+}
+
 // GetJwtSecret 获取JWT密钥
 func GetJwtSecret() string {
 	configMutex.RLock()
@@ -294,7 +333,28 @@ func GetJwtSecret() string {
 func GetAPIEncryptionKey() string {
 	configMutex.RLock()
 	defer configMutex.RUnlock()
+	return getAPIEncryptionKeyInternal()
+}
 
+// GetLocalAPIEncryptionKey is used by credentials that stay at the destination during restore.
+func GetLocalAPIEncryptionKey() string {
+	configMutex.RLock()
+	defer configMutex.RUnlock()
+	if globalConfig != nil && globalConfig.localAPIEncryptionKey != "" {
+		return globalConfig.localAPIEncryptionKey
+	}
+	return getAPIEncryptionKeyInternal()
+}
+
+// ApplyRestoredEncryptionKeys activates committed settings without running startup overrides.
+func ApplyRestoredEncryptionKeys(dataKey, localKey string) {
+	UpdateConfig(func(cfg *AppConfig) {
+		cfg.APIEncryptionKey = dataKey
+		cfg.localAPIEncryptionKey = localKey
+	})
+}
+
+func getAPIEncryptionKeyInternal() string {
 	if globalConfig != nil && globalConfig.APIEncryptionKey != "" {
 		return globalConfig.APIEncryptionKey
 	}
@@ -303,7 +363,7 @@ func GetAPIEncryptionKey() string {
 		return key
 	}
 	if secretGetterFunc != nil {
-		if key := secretGetterFunc("api_encryption_key"); key != "" {
+		if key := secretGetterFunc(APIEncryptionKeySetting); key != "" {
 			return key
 		}
 	}
@@ -499,6 +559,9 @@ func loadFromFileInternal(cfg *AppConfig, configPath string) {
 	if fileCfg.DBPath != "" {
 		cfg.DBPath = fileCfg.DBPath
 	}
+	if fileCfg.BackupPath != "" {
+		cfg.BackupPath = fileCfg.BackupPath
+	}
 	if fileCfg.LogPath != "" {
 		cfg.LogPath = fileCfg.LogPath
 	}
@@ -570,6 +633,9 @@ func loadFromEnvInternal(cfg *AppConfig) {
 	if dbPath := os.Getenv(envPrefix + "DB_PATH"); dbPath != "" {
 		cfg.DBPath = dbPath
 	}
+	if backupPath := os.Getenv(envPrefix + "BACKUP_PATH"); backupPath != "" {
+		cfg.BackupPath = backupPath
+	}
 	if logPath := os.Getenv(envPrefix + "LOG_PATH"); logPath != "" {
 		cfg.LogPath = logPath
 	}
@@ -627,6 +693,9 @@ func loadFromCmdLineInternal(cfg *AppConfig) {
 	if cmdConfig.DBPath != "" {
 		cfg.DBPath = cmdConfig.DBPath
 	}
+	if cmdConfig.BackupPath != "" {
+		cfg.BackupPath = cmdConfig.BackupPath
+	}
 	if cmdConfig.LogPath != "" {
 		cfg.LogPath = cmdConfig.LogPath
 	}
@@ -639,6 +708,10 @@ func loadFromCmdLineInternal(cfg *AppConfig) {
 // 优先级：环境变量 > 配置文件 > 数据库 > 自动生成
 // 如果用户通过环境变量或配置文件设置了值，也会同步到数据库，方便迁移部署和多机部署
 func handleSecretsInternal(cfg *AppConfig) {
+	if secretGetterFunc != nil {
+		cfg.localAPIEncryptionKey = secretGetterFunc(LocalAPIEncryptionKeySetting)
+	}
+
 	// 检查是否有环境变量设置的 JWT Secret
 	envJwtSecret := os.Getenv(envPrefix + "JWT_SECRET")
 
@@ -772,6 +845,7 @@ func SaveToFile() error {
 		LoginBanDuration:   cfg.LoginBanDuration,
 		DSN:                cfg.DSN,
 		DBPath:             cfg.DBPath,
+		BackupPath:         cfg.BackupPath,
 		LogPath:            cfg.LogPath,
 		LogLevel:           cfg.LogLevel,
 		GeoIPPath:          cfg.GeoIPPath,

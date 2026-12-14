@@ -44,6 +44,7 @@ import AddIcon from '@mui/icons-material/Add';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 
 import NodeRenameBuilder from './NodeRenameBuilder';
+import DevicePolicyFields from './DevicePolicyFields';
 import { previewSubscriptionNodeName } from './nodeRenameRuleUtils';
 import NodeNamePreprocessor from 'components/NodeNamePreprocessor';
 import NodeNameFilter from 'components/NodeNameFilter';
@@ -55,8 +56,7 @@ import FilterAltIcon from '@mui/icons-material/FilterAlt';
 import useResolvedColorScheme from 'hooks/useResolvedColorScheme';
 import { getReadableTextTokens, getSurfaceTokens } from 'themes/surfaceTokens';
 import { withAlpha } from 'utils/colorUtils';
-import { getFraudScoreIcon, QUALITY_STATUS_OPTIONS } from 'utils/fraudScore';
-import { getDelayIcon, getSpeedIcon } from 'utils/nodeMetricIcons';
+import { QUALITY_STATUS_OPTIONS } from 'utils/fraudScore';
 import { formatCountry } from 'utils/countryDisplay';
 import {
   formatUnlockProviderLabel,
@@ -433,8 +433,8 @@ export default function SubscriptionFormDialog({
                 />
 
                 <Grid container spacing={2}>
-                  <Grid item xs={12} sm={6}>
-                    <FormControl fullWidth>
+                  <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                    <FormControl fullWidth size="small">
                       <InputLabel shrink>{t('subscriptions.form.basic.clashTemplate')}</InputLabel>
                       <Select
                         variant={'outlined'}
@@ -459,8 +459,8 @@ export default function SubscriptionFormDialog({
                       </Alert>
                     )}
                   </Grid>
-                  <Grid item xs={12} sm={6}>
-                    <FormControl fullWidth>
+                  <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                    <FormControl fullWidth size="small">
                       <InputLabel shrink>{t('subscriptions.form.basic.surgeTemplate')}</InputLabel>
                       <Select
                         value={formData.surge}
@@ -484,9 +484,22 @@ export default function SubscriptionFormDialog({
                       </Alert>
                     )}
                   </Grid>
-                  <Grid item xs={12} sm={6}>
+                  <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                    <DevicePolicyFields
+                      defaults
+                      maxDevices={formData.DefaultMaxDevices}
+                      onChange={(patch) =>
+                        setFormData({
+                          ...formData,
+                          ...(patch.maxDevices !== undefined ? { DefaultMaxDevices: patch.maxDevices } : {})
+                        })
+                      }
+                    />
+                  </Grid>
+                  <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                     <TextField
                       fullWidth
+                      size="small"
                       label={t('subscriptions.form.basic.updateInterval')}
                       type="text"
                       slotProps={{ htmlInput: { inputMode: 'numeric', pattern: '[0-9]*', max: 8760 } }}
@@ -504,6 +517,11 @@ export default function SubscriptionFormDialog({
                       helperText={t('subscriptions.form.basic.updateIntervalHelper')}
                     />
                   </Grid>
+                  {Number(formData.DefaultMaxDevices) > 0 && (
+                    <Grid size={12}>
+                      <Alert severity="info">{t('subscriptions.devices.importHelp')}</Alert>
+                    </Grid>
+                  )}
                 </Grid>
 
                 <Stack direction="row" spacing={2} flexWrap="wrap">
@@ -1231,6 +1249,7 @@ export default function SubscriptionFormDialog({
                               ))}
                             </>
                           )}
+                          <br />• <code>$ServiceMarks(...)</code> - {t('subscriptions.rename.serviceMarks.hint')}
                           <br />• <code>$Tags</code> - {t('subscriptions.form.nameProcessing.varTags')} &nbsp;&nbsp; •{' '}
                           <code>$TagGroup(name)</code> - {t('subscriptions.form.nameProcessing.varTagGroup')}
                         </Typography>
@@ -1238,12 +1257,8 @@ export default function SubscriptionFormDialog({
                       {formData.nodeNameRule && (
                         <Alert variant={'standard'} severity="info" sx={{ mt: 1 }}>
                           <Typography variant="body2">
-                            <strong>{t('subscriptions.form.nameProcessing.preview')}</strong>{' '}
-                            {previewSubscriptionNodeName(formData.nodeNameRule, {
-                              speedIcon: getSpeedIcon(1.5, 'success'),
-                              delayIcon: getDelayIcon(125, 'success'),
-                              fraudScoreIcon: getFraudScoreIcon(12, 'success')
-                            })}
+                            <strong>{t('subscriptions.rename.serviceMarks.samplePreview')}</strong>{' '}
+                            {previewSubscriptionNodeName(formData.nodeNameRule)}
                           </Typography>
                         </Alert>
                       )}

@@ -45,6 +45,15 @@
       "noToken": "验证成功，但未收到访问令牌",
       "defaultMessage": "需要进行二次验证"
     },
+    "passkey": {
+      "loginBtn": "使用通行密钥登录",
+      "verifying": "正在验证通行密钥...",
+      "orDivider": "或",
+      "unsupported": "当前浏览器或访问地址不支持通行密钥（需要 HTTPS 或 localhost）",
+      "beginFailed": "无法发起通行密钥登录，请稍后重试",
+      "cancelled": "已取消通行密钥验证",
+      "loginFailed": "通行密钥登录失败，请重试"
+    },
     "fallback": {
       "noPermission": "没有权限访问该资源",
       "unauthorized": "未授权访问",
@@ -114,10 +123,11 @@
       "countryRules": "国家规则",
       "webhooks": "Webhook 管理",
       "monitor": "系统监控",
-      "socks5": "SOCKS5 网关",
+      "socks5": "代理网关",
       "changelog": "更新日志",
       "userCenter": "个人中心",
-      "appSettings": "应用设置"
+      "appSettings": "应用设置",
+      "ruleProviders": "规则集"
     }
   },
   "common": {
@@ -255,6 +265,7 @@
         "noNodesForSource": "未找到来源为「{{source}}」的节点",
         "loadAirportNodesFailed": "获取机场节点失败",
         "nameRequired": "请输入机场名称",
+        "priorityInvalid": "排序值必须是 -2147483648 到 2147483647 之间的整数",
         "urlRequired": "请输入订阅地址",
         "urlInvalid": "请输入有效的订阅地址",
         "detectProfileRequired": "请先选择更新后检测策略",
@@ -287,12 +298,14 @@
         "logoOptional": "Logo（可选）",
         "subscriptionUrl": "订阅地址",
         "nodeGroup": "节点分组",
+        "priority": "排序值",
         "remark": "备注"
       },
       "helpers": {
         "name": "机场名称不能重复，名称将作为节点来源",
         "subscriptionUrl": "支持 Clash YAML 订阅和 V2Ray Base64 订阅",
         "nodeGroup": "从此机场导入的节点将自动归属到此分组",
+        "priority": "默认 0，整数越大越靠前。同值按 ID 升序排列。",
         "remark": "一些备注信息，方便你对机场和订阅进行管理",
         "userAgent": "拉取订阅时使用的 User-Agent，可留空"
       },
@@ -460,6 +473,7 @@
       }
     },
     "nodeStats": {
+      "noNodes": "无节点",
       "untested": "暂未测试",
       "delayPassed": "延迟通过",
       "speedPassed": "速度通过",
@@ -582,14 +596,109 @@
       "countryRules": "国家规则"
     },
     "socks5": {
-      "title": "SOCKS5 网关",
-      "subheader": "通过一个或多个 TCP SOCKS5 CONNECT 监听入口转发到选定的 SublinkPro 节点。",
+      "title": "代理网关",
+      "subheader": "使用 SOCKS5、HTTP 或 Mixed 监听入口，共用节点池和路由配置。",
+      "page": {
+        "loading": "正在加载…",
+        "tabs": {
+          "overview": "概览",
+          "listeners": "监听入口",
+          "routing": "路由策略",
+          "auth": "访问认证",
+          "monitor": "运行监控"
+        },
+        "groups": {
+          "listeners": "网关设置",
+          "routing": "默认策略",
+          "auth": "共享认证",
+          "limits": "连接限制",
+          "advancedRouting": "高级选路",
+          "probeSettings": "主动健康探测设置",
+          "usernameRouting": "用用户名选择路由策略"
+        },
+        "monitorViews": {
+          "connections": "活动连接",
+          "nodes": "节点负载"
+        },
+        "validation": {
+          "username": "启用共享认证时，请填写用户名。",
+          "password": "启用共享认证时，请填写或保留密码。",
+          "range": "请输入 {{min}} 至 {{max}} 之间的整数。",
+          "credentialLength": "用户名与密码各最多 255 字节。",
+          "clientLimit": "单客户端连接上限不能超过入口连接上限。",
+          "fallbackAttempts": "启用指定节点回退后，至少尝试 2 个节点。"
+        },
+        "running": "运行中",
+        "stopped": "已停止",
+        "enabled": "配置已启用",
+        "disabled": "配置已停用",
+        "checking": "正在读取运行状态",
+        "statusUnknown": "状态未知",
+        "refreshStatus": "刷新状态",
+        "retry": "重试",
+        "statusStale": "刷新状态失败，当前为上次读取的数据。{{message}}",
+        "statusUnavailable": "无法读取网关状态。{{message}}",
+        "savedListenersTitle": "已配置的监听入口",
+        "savedListenersHelp": "网关停止时可核对协议、地址和端口。启动后请以实际接入信息为准。",
+        "showAllListeners": "查看全部 {{count}} 个入口",
+        "connectTitle": "客户端接入",
+        "connectHelp": "在客户端中选择入口支持的协议，再填写地址和端口。",
+        "proxyAddress": "代理地址",
+        "copyShort": "复制",
+        "copyAddress": "复制地址和端口",
+        "copied": "已复制地址和端口",
+        "copyFailed": "复制失败，可以手动选择地址和端口。",
+        "protocolLabel": "协议",
+        "authLabel": "认证",
+        "mixedChoice": "SOCKS5 或 HTTP",
+        "requiresAuth": "需要用户名和密码",
+        "noAuth": "无需用户名和密码",
+        "externalAddress": "服务器地址 · 端口 {{port}}",
+        "wildcardHelp": "请填写客户端可访问的服务器地址。",
+        "loopbackHelp": "仅限网关所在环境内访问。",
+        "mixedHelp": "同一端口支持两种协议。",
+        "setupListener": "配置监听入口",
+        "setupListenerHelp": "启用至少一个入口，选择客户端要用的协议，并设置监听地址和端口。",
+        "setupAuth": "共享认证待配置",
+        "setupAuthHelp": "先保存共享用户名和密码，再到「监听入口」启用网关。",
+        "setupEnable": "启用代理网关",
+        "setupEnableHelp": "在「监听入口」启用网关并保存。启动后可在这里查看接入信息。",
+        "resumeTitle": "网关已启用，监听已停止",
+        "resumeTitleHelp": "使用已保存的设置恢复监听。",
+        "configureAuth": "设置访问认证",
+        "configureListeners": "打开监听入口",
+        "start": "恢复运行",
+        "stop": "临时停止",
+        "stopConfirm": "立即断开所有活动连接并停止监听。已保存的启用设置会保留。",
+        "enabledHelper": "保存后应用。启用网关前，请配置至少一个可用的监听入口。",
+        "usernameRouting": {
+          "help": "在客户端的用户名栏填写下面任一种格式，密码统一使用共享密码。",
+          "listener": "使用当前监听入口的默认路由策略。",
+          "profile": "选择 ID 为 japan 的路由策略。该策略需要已创建并启用。",
+          "client": "选择同一策略。策略启用粘性会话时，可用 user01 作为客户端标识，分别记住各客户端的出口节点。",
+          "independentAccounts": "如果每个客户端需要自己的密码，可在「独立账号」中为它创建账号并绑定路由策略。"
+        },
+        "selectionHelp": "监听入口和账号可以绑定自定义策略。绑定默认策略时使用这里的节点选择和候选池。",
+        "listenerAuthHelp": "非回环地址必须启用认证。SOCKS5 和 HTTP Basic 的凭据应通过可信内网或安全隧道传输。",
+        "sharedAuthHelp": "决定入口的默认认证要求，单个入口可以单独设置。要求认证的入口共用这里的凭据，也可使用独立账号。",
+        "customProfiles": "自定义策略",
+        "customProfilesHelp": "为不同的监听入口或独立账号指定各自的节点范围和选路方式。",
+        "profilesEmpty": "还没有自定义策略。需要让不同入口或账号使用不同节点时，可新建策略。",
+        "applyImmediately": "保存后立即生效。",
+        "disconnectAllConfirm": "确定断开当前所有活动连接？",
+        "unsaved": "有未保存的网关设置。",
+        "applicationPending": "设置已保存，但应用失败。可再次应用或关闭这次提示。",
+        "discard": "放弃更改",
+        "save": "保存并应用",
+        "leaveTitle": "离开代理网关？",
+        "leaveConfirm": "当前编辑尚未处理，离开页面会丢弃页面草稿。"
+      },
       "alerts": {
-        "security": "TCP CONNECT 已支持适配器复用、失败重试和节点冷却。非回环地址必须启用用户名/密码认证。"
+        "security": "非本机监听必须认证。SOCKS5 和 HTTP Basic 不加密凭据，请仅在可信内网或安全隧道内使用。"
       },
       "status": {
         "running": "运行中：{{address}}",
-        "stopped": "SOCKS5 网关已停止"
+        "stopped": "代理网关已停止"
       },
       "monitor": {
         "probeNow": "立即探测",
@@ -615,7 +724,7 @@
           "cooling": "冷却中",
           "unknown": "未知"
         },
-        "title": "SOCKS5 运行监控",
+        "title": "代理运行监控",
         "subheader": "页面可见时每 3 秒刷新",
         "disconnectAll": "全部断开",
         "activeConnections": "活动连接 {{count}}",
@@ -626,25 +735,25 @@
         "waitingNode": "等待节点",
         "disconnect": "断开",
         "empty": "暂无活动连接",
-        "resetStats": "重置节点统计",
+        "resetStats": "重置节点转发统计",
         "resettingStats": "重置中...",
         "nodeRouting": "节点负载与智能评分",
-        "nodeRoutingHelper": "按候选节点展示活动连接、成功/失败次数、延迟来源和 P2C 智能评分。",
+        "nodeRoutingHelper": "转发计数来自实际节点拨号。健康状态会同时反映探测结果。",
         "routingTotalNodes": "候选节点 {{count}}",
         "routingActiveNodes": "承载连接 {{count}}",
-        "routingActiveConnections": "节点活动连接 {{count}}",
+        "routingActiveConnections": "活动转发 {{count}}",
         "routingCoolingNodes": "冷却节点 {{count}}",
-        "routingSuccesses": "节点成功 {{count}}",
-        "routingFailures": "节点失败 {{count}}",
+        "routingSuccesses": "转发成功 {{count}}",
+        "routingFailures": "转发失败 {{count}}",
         "nodeSearch": "搜索节点",
         "nodeSearchPlaceholder": "名称、ID、分组、来源、协议或国家/地区",
         "nodeStatusFilter": "健康状态",
-        "profileFilter": "路由配置",
-        "routingStopped": "启动 SOCKS5 网关后将显示候选节点的实时负载和智能评分。",
+        "profileFilter": "候选策略",
+        "routingStopped": "启动代理网关后将显示候选节点的实时负载和智能评分。",
         "noRoutingData": "当前筛选条件下没有节点运行数据。",
         "rowsPerPage": "每页行数",
         "excludedFromRouting": "已排除选路",
-        "consecutiveFailuresShort": "连续 {{count}}",
+        "consecutiveFailuresShort": "连续失败 {{count}} 次",
         "latencySource": {
           "probe": "主动探测",
           "stored": "节点记录",
@@ -652,36 +761,65 @@
         },
         "columns": {
           "node": "节点",
-          "status": "状态",
+          "status": "健康状态",
           "latency": "延迟",
-          "active": "活动",
-          "successful": "成功",
-          "failed": "失败",
+          "active": "活动转发",
+          "successful": "转发成功",
+          "failed": "转发失败",
           "score": "智能评分",
-          "lastSelected": "最近选择"
-        }
+          "lastSelected": "最近选路"
+        },
+        "protocols": {
+          "socks5": "SOCKS5",
+          "http": "HTTP",
+          "httpConnect": "HTTP CONNECT",
+          "mixed": "Mixed"
+        },
+        "phases": {
+          "handshake": "建立连接",
+          "connected": "传输中",
+          "idle": "等待请求"
+        },
+        "summaryLabels": {
+          "activeConnections": "实时连接",
+          "totalConnections": "累计接入",
+          "successfulConnections": "接入成功",
+          "failedConnections": "接入失败",
+          "uploadBytes": "累计上传",
+          "downloadBytes": "累计下载"
+        },
+        "confirmReset": "确认重置",
+        "resetGatewayStats": "重置网关累计",
+        "resetGatewayConfirm": "清空所有入口的累计接入、成功、失败和上传下载数据。正在进行的连接继续传输，并从此刻重新累计流量。",
+        "resetNodesConfirm": "清空所有入口的节点转发成功、失败和最近选路记录，包括当前筛选范围之外的节点。活动转发继续运行，健康状态按实际探测与拨号更新。",
+        "gatewayStatsReset": "网关累计已重置",
+        "resetRefreshFailed": "统计已重置，最新数据暂时无法读取。",
+        "listenerFilter": "监听入口",
+        "allListeners": "所有入口",
+        "allProfiles": "全部启用策略",
+        "healthDetails": "健康详情",
+        "healthSource": "取自 {{listener}}"
       },
       "profiles": {
-        "title": "SOCKS5 路由配置",
+        "title": "代理路由配置",
         "subheader": "为不同业务账号配置独立的候选节点池、选路策略、重试和粘性会话。",
-        "create": "新建路由配置",
-        "default": "默认配置",
-        "createTitle": "新建 SOCKS5 路由配置",
-        "editTitle": "编辑 SOCKS5 路由配置",
+        "create": "新增路由策略",
+        "default": "默认策略",
+        "createTitle": "新增路由策略",
+        "editTitle": "编辑路由策略",
         "id": "配置 ID",
         "idHelper": "1-32 位小写字母、数字、下划线或连字符；创建后不可修改。",
         "name": "显示名称",
-        "enabled": "启用此路由配置",
+        "enabled": "启用此策略",
         "sticky": "按 Profile.Account 保持出口",
         "stickyHelper": "用户名包含账号时按账号粘性；只有 Profile 时按客户端 IP 粘性。",
-        "usernameHint": "旧版语法仍然可用：{{username}}、{{username}}@japan 或 {{username}}@japan.user01 共用网关密码；也可以在账号区域创建直接绑定路由配置的独立账号。",
         "authenticationRequired": "当前网关未启用用户名/密码认证，因此客户端只能使用 default 配置。启用认证后才能通过用户名选择其他路由配置。",
         "summary": "{{selection}} · {{candidates}} 个候选节点 · 最多 {{attempts}} 次尝试 · {{filters}} 个筛选值",
         "deleteConfirm": "确定删除路由配置“{{name}}”吗？已建立的连接不会被中断，新连接将无法继续使用它。",
         "messages": {
-          "created": "SOCKS5 路由配置已创建",
-          "updated": "SOCKS5 路由配置已更新",
-          "deleted": "SOCKS5 路由配置已删除"
+          "created": "代理路由配置已创建",
+          "updated": "代理路由配置已更新",
+          "deleted": "代理路由配置已删除"
         }
       },
       "form": {
@@ -691,7 +829,7 @@
         "healthCheckIntervalSecondsHelper": "每 10-3600 秒执行一轮节点健康探测。",
         "healthCheckTimeoutSeconds": "健康探测超时（秒）",
         "healthCheckTimeoutSecondsHelper": "每个节点的探测超时（1-30 秒）。",
-        "enabled": "启用 SOCKS5 网关",
+        "enabled": "启用代理网关",
         "listenAddress": "监听地址",
         "listenAddressHelper": "本机访问请使用 127.0.0.1。只有明确需要时才绑定 0.0.0.0。",
         "port": "监听端口",
@@ -720,6 +858,9 @@
         "protocolsPlaceholder": "留空则使用全部协议",
         "countries": "国家/地区",
         "countriesPlaceholder": "留空则使用全部国家/地区",
+        "tags": "标签",
+        "tagsPlaceholder": "搜索节点标签",
+        "tagsLoadFailed": "无法加载节点标签",
         "requireAuth": "要求用户名/密码",
         "username": "用户名",
         "password": "密码",
@@ -747,11 +888,12 @@
         "stickySessionSpecificHelper": "严格指定节点模式已经固定出站节点，不需要粘性会话。",
         "stickySessionMode": "粘性键",
         "stickySessionModeClientIp": "客户端 IP",
-        "stickySessionModeUsername": "SOCKS5 用户名",
+        "stickySessionModeUsername": "代理用户名",
         "stickySessionTtlSeconds": "粘性有效期（秒）",
         "stickySessionTtlSecondsHelper": "范围 60-604800 秒；每次连接成功会刷新有效期。",
         "stickySessionUsernameHelper": "独立账号按账号保持粘性；旧版 Profile.Account 用户名继续沿用原有粘性规则。",
-        "stickySessionUsernameAuthRequired": "用户名粘性模式必须启用 SOCKS5 用户名/密码认证。"
+        "stickySessionUsernameAuthRequired": "用户名粘性模式必须启用代理用户名/密码认证。",
+        "httpUsernameWarning": "此用户名包含冒号，仅可用于 SOCKS5；HTTP/Mixed 请使用不含冒号的账号。"
       },
       "actions": {
         "save": "保存设置",
@@ -761,72 +903,79 @@
         "stopping": "停止中..."
       },
       "messages": {
-        "healthProbeStarted": "SOCKS5 节点健康探测已启动",
-        "healthProbeRunning": "SOCKS5 节点健康探测正在执行",
-        "runtimeStatsReset": "SOCKS5 节点运行统计已重置",
-        "loadFailed": "获取 SOCKS5 设置失败：{{message}}",
-        "saved": "SOCKS5 设置已保存",
-        "saveFailed": "保存 SOCKS5 设置失败：{{message}}",
+        "healthProbeStarted": "代理节点健康探测已启动",
+        "healthProbeRunning": "代理节点健康探测正在执行",
+        "runtimeStatsReset": "节点转发统计已重置",
+        "loadFailed": "获取代理网关设置失败：{{message}}",
+        "saved": "代理网关设置已保存",
+        "saveFailed": "保存代理网关设置失败：{{message}}",
         "authRequired": "请输入用户名和密码，或关闭认证。",
-        "stopped": "SOCKS5 网关已停止",
-        "stopFailed": "停止 SOCKS5 网关失败：{{message}}"
+        "stopped": "代理网关已停止",
+        "stopFailed": "停止代理网关失败：{{message}}"
       },
       "api": {
-        "healthProbeStarted": "SOCKS5 节点健康探测已启动",
-        "healthProbeRunning": "SOCKS5 节点健康探测正在执行",
+        "applyFailed": "设置已保存，但应用失败。{{message}}",
+        "started": "代理网关已恢复运行",
+        "gatewayDisabled": "请先启用代理网关并保存设置。",
+        "noEnabledListeners": "请先启用至少一个监听入口。",
+        "healthLoaded": "节点健康状态已加载",
+        "healthProbeStarted": "代理节点健康探测已启动",
+        "healthProbeRunning": "代理节点健康探测正在执行",
         "healthProbeUnavailable": "SOCKS5 健康探测无法启动，网关尚未运行",
-        "adminRequired": "仅管理员可管理 SOCKS5 网关",
-        "loaded": "SOCKS5 设置已加载",
-        "loadFailed": "读取 SOCKS5 设置失败：{{message}}",
+        "adminRequired": "仅管理员可管理代理网关",
+        "loaded": "代理网关设置已加载",
+        "loadFailed": "读取代理网关设置失败：{{message}}",
         "invalidRequest": "参数错误",
-        "invalidSettings": "SOCKS5 设置无效：{{message}}",
-        "saved": "SOCKS5 设置已保存",
-        "startFailed": "启动 SOCKS5 网关失败：{{message}}",
-        "stopped": "SOCKS5 网关已停止",
-        "statusLoaded": "SOCKS5 状态已加载",
-        "profilesLoaded": "SOCKS5 路由配置已加载",
-        "profileLoadFailed": "读取 SOCKS5 路由配置失败：{{message}}",
-        "profileSaveFailed": "保存 SOCKS5 路由配置失败：{{message}}",
-        "profileApplyFailed": "应用 SOCKS5 路由配置失败：{{message}}",
-        "profileDeleteFailed": "删除 SOCKS5 路由配置失败：{{message}}",
-        "profileCreated": "SOCKS5 路由配置已创建",
-        "profileUpdated": "SOCKS5 路由配置已更新",
-        "profileDeleted": "SOCKS5 路由配置已删除",
-        "invalidProfile": "SOCKS5 路由配置 ID 无效",
-        "routingLoaded": "SOCKS5 节点路由统计已加载",
-        "routingLoadFailed": "读取 SOCKS5 节点路由统计失败：{{message}}",
-        "runtimeReset": "SOCKS5 节点运行统计已重置",
+        "invalidSettings": "代理网关设置无效：{{message}}",
+        "saved": "代理网关设置已保存",
+        "startFailed": "启动代理网关失败：{{message}}",
+        "stopped": "代理网关已停止",
+        "statusLoaded": "代理状态已加载",
+        "profilesLoaded": "代理路由配置已加载",
+        "profileLoadFailed": "读取代理路由配置失败：{{message}}",
+        "profileSaveFailed": "保存代理路由配置失败：{{message}}",
+        "profileApplyFailed": "应用代理路由配置失败：{{message}}",
+        "profileDeleteFailed": "删除代理路由配置失败：{{message}}",
+        "profileCreated": "代理路由配置已创建",
+        "profileUpdated": "代理路由配置已更新",
+        "profileDeleted": "代理路由配置已删除",
+        "invalidProfile": "代理路由配置 ID 无效",
+        "routingLoaded": "代理节点路由统计已加载",
+        "monitorListenerUnavailable": "所选监听入口未运行",
+        "monitorGatewayUnavailable": "代理网关未运行",
+        "routingLoadFailed": "读取代理节点路由统计失败：{{message}}",
+        "runtimeReset": "代理节点运行统计已重置",
         "connectionsLoaded": "SOCKS5 连接已加载",
         "connectionClosed": "SOCKS5 连接已断开",
         "connectionsClosed": "SOCKS5 连接已全部断开",
         "invalidConnection": "连接 ID 无效",
         "connectionNotFound": "连接不存在",
-        "listenersLoaded": "SOCKS5 监听器已加载",
-        "listenerLoadFailed": "读取 SOCKS5 监听器失败：{{message}}",
-        "listenerSaveFailed": "保存 SOCKS5 监听器失败：{{message}}",
-        "listenerApplyFailed": "应用 SOCKS5 监听器失败：{{message}}",
-        "listenerDeleteFailed": "删除 SOCKS5 监听器失败：{{message}}",
-        "listenerCreated": "SOCKS5 监听器已创建",
-        "listenerUpdated": "SOCKS5 监听器已更新",
-        "listenerDeleted": "SOCKS5 监听器已删除",
-        "invalidListener": "SOCKS5 监听器 ID 无效",
-        "accountsLoaded": "SOCKS5 账号已加载",
-        "accountLoadFailed": "读取 SOCKS5 账号失败：{{message}}",
-        "accountSaveFailed": "保存 SOCKS5 账号失败：{{message}}",
-        "accountApplyFailed": "应用 SOCKS5 账号失败：{{message}}",
-        "accountDeleteFailed": "删除 SOCKS5 账号失败：{{message}}",
-        "accountCreated": "SOCKS5 账号已创建",
-        "accountUpdated": "SOCKS5 账号已更新",
-        "accountDeleted": "SOCKS5 账号已删除",
-        "invalidAccount": "SOCKS5 账号 ID 无效"
+        "listenersLoaded": "代理监听器已加载",
+        "listenerLoadFailed": "读取代理监听器失败：{{message}}",
+        "listenerSaveFailed": "保存代理监听器失败：{{message}}",
+        "listenerApplyFailed": "应用代理监听器失败：{{message}}",
+        "listenerDeleteFailed": "删除代理监听器失败：{{message}}",
+        "listenerCreated": "代理监听器已创建",
+        "listenerUpdated": "代理监听器已更新",
+        "listenerDeleted": "代理监听器已删除",
+        "invalidListener": "代理入口 ID 无效",
+        "accountsLoaded": "代理账号已加载",
+        "accountLoadFailed": "读取代理账号失败：{{message}}",
+        "accountSaveFailed": "保存代理账号失败：{{message}}",
+        "accountApplyFailed": "应用代理账号失败：{{message}}",
+        "accountDeleteFailed": "删除代理账号失败：{{message}}",
+        "accountCreated": "代理账号已创建",
+        "accountUpdated": "代理账号已更新",
+        "accountDeleted": "代理账号已删除",
+        "invalidAccount": "代理账号 ID 无效"
       },
       "accounts": {
-        "title": "SOCKS5 独立账号",
-        "subheader": "为不同客户端创建独立用户名和密码，并绑定到指定路由配置；旧版网关凭据仍然兼容。",
+        "title": "独立账号",
+        "subheader": "为不同客户端设置独立用户名和密码，并绑定到指定路由策略。",
         "create": "新建账号",
         "empty": "暂无独立账号。",
-        "createTitle": "新建 SOCKS5 账号",
-        "editTitle": "编辑 SOCKS5 账号",
+        "createTitle": "新建代理账号",
+        "editTitle": "编辑代理账号",
         "id": "账号 ID",
         "idHelper": "1-32 位小写字母、数字、下划线或连字符，创建后不可修改。",
         "username": "用户名",
@@ -836,41 +985,48 @@
         "passwordEditHelper": "留空表示保留已保存的密码。",
         "passwordSaved": "已配置密码",
         "passwordMissing": "尚未配置密码",
-        "profile": "路由配置",
+        "profile": "路由策略",
         "enabled": "启用此账号",
-        "deleteConfirm": "确认删除 SOCKS5 账号“{{username}}”？使用该账号的新连接将被拒绝。",
+        "deleteConfirm": "确认删除代理账号“{{username}}”？使用该账号的新连接将被拒绝。",
         "messages": {
-          "created": "SOCKS5 账号已创建",
-          "updated": "SOCKS5 账号已更新",
-          "deleted": "SOCKS5 账号已删除"
+          "created": "代理账号已创建",
+          "updated": "代理账号已更新",
+          "deleted": "代理账号已删除"
         }
       },
       "listeners": {
-        "title": "SOCKS5 监听入口",
-        "subheader": "可同时运行多个监听地址或端口，并为每个入口指定默认路由配置。",
-        "create": "新建监听器",
-        "empty": "暂无监听器配置。",
-        "createTitle": "新建 SOCKS5 监听器",
-        "editTitle": "编辑 SOCKS5 监听器",
-        "id": "监听器 ID",
+        "title": "代理监听入口",
+        "subheader": "在这里编辑入口的协议、地址和端口，并选择默认路由策略。初始的 SOCKS5 入口 ID 为 default。",
+        "create": "新增监听入口",
+        "empty": "暂无监听入口。",
+        "createTitle": "新增监听入口",
+        "editTitle": "编辑监听入口",
+        "id": "入口 ID",
         "idHelper": "1-32 位小写字母、数字、下划线或连字符，创建后不可修改。",
         "address": "监听地址",
         "port": "监听端口",
-        "profile": "默认路由配置",
+        "profile": "默认路由策略",
         "authPolicy": "认证策略",
-        "enabled": "启用此监听器",
+        "enabled": "启用此入口",
         "running": "运行中",
         "stopped": "已停止",
-        "deleteConfirm": "确认删除 SOCKS5 监听器“{{id}}”？该入口上的活动连接会被关闭。",
+        "deleteConfirm": "确认删除代理监听器“{{id}}”？该入口上的活动连接会被关闭。",
         "auth": {
           "inherit": "继承网关认证设置",
           "required": "强制认证",
           "disabled": "不认证（仅允许回环地址）"
         },
         "messages": {
-          "created": "SOCKS5 监听器已创建",
-          "updated": "SOCKS5 监听器已更新",
-          "deleted": "SOCKS5 监听器已删除"
+          "created": "代理监听器已创建",
+          "updated": "代理监听器已更新",
+          "deleted": "代理监听器已删除"
+        },
+        "protocol": "入站协议",
+        "protocolHelper": "HTTP 支持普通请求和 HTTPS CONNECT；Mixed 在同一端口兼容 SOCKS5 与 HTTP。",
+        "protocols": {
+          "socks5": "SOCKS5",
+          "http": "HTTP",
+          "mixed": "Mixed（SOCKS5 + HTTP）"
         }
       }
     },
@@ -997,7 +1153,9 @@
       },
       "status": {
         "totpEnabled": "双重验证已启用",
-        "totpDisabled": "双重验证未启用"
+        "totpDisabled": "双重验证未启用",
+        "passkeyCount": "通行密钥：{{count}} 个",
+        "passkeyDisabled": "未绑定通行密钥"
       },
       "actions": {
         "changePassword": "修改密码",
@@ -1133,6 +1291,42 @@
         "passwordChanged": "密码修改成功，即将重新登录...",
         "oldPasswordIncorrect": "旧密码不正确",
         "changeFailed": "修改失败: {{message}}"
+      },
+      "passkey": {
+        "title": "通行密钥（Passkey）",
+        "empty": "暂未绑定通行密钥。添加后可使用设备指纹、面容、安全密钥或密码管理器一键无密码登录。",
+        "syncedBadge": "已同步",
+        "createdAt": "创建于 {{time}}",
+        "lastUsedAt": "最近使用 {{time}}",
+        "neverUsed": "尚未使用",
+        "actions": {
+          "add": "添加通行密钥",
+          "continueRegister": "开始验证设备",
+          "rename": "重命名"
+        },
+        "fields": {
+          "name": "密钥名称",
+          "namePlaceholder": "例如：MacBook Touch ID、iPhone、Bitwarden"
+        },
+        "addDialog": {
+          "title": "添加通行密钥"
+        },
+        "renameDialog": {
+          "title": "重命名通行密钥"
+        },
+        "deleteDialog": {
+          "title": "删除通行密钥",
+          "warning": "确定要删除通行密钥“{{name}}”吗？删除后，使用该密钥建立的所有登录会话将立即失效。"
+        },
+        "messages": {
+          "added": "通行密钥添加成功",
+          "addFailed": "添加通行密钥失败: {{message}}",
+          "renamed": "通行密钥名称已更新",
+          "renameFailed": "重命名通行密钥失败: {{message}}",
+          "deleted": "通行密钥已删除",
+          "deleteFailed": "删除通行密钥失败: {{message}}",
+          "nameRequired": "请输入通行密钥名称"
+        }
       }
     },
     "databaseMigration": {
@@ -1296,6 +1490,7 @@
       },
       "status": {
         "title": "运行状态",
+        "retrying": "等待重试",
         "installed": "已安装 cloudflared",
         "notInstalled": "未安装 cloudflared",
         "running": "运行中",
@@ -1341,6 +1536,144 @@
       }
     },
     "backup": {
+      "retention": {
+        "label": "保留份数",
+        "helper": "保留最新 N 份，0 不限制。仅在新备份成功后清理本项目生成的旧备份。",
+        "remoteHelper": "保留最新 N 份，0 不限制。仅在新备份成功后清理本项目生成的旧备份，远程清理需删除权限。",
+        "invalid": "请输入 0–1000 之间的整数。"
+      },
+      "local": {
+        "title": "系统备份 · 本地",
+        "subheader": "即时下载系统备份，或在服务器备份目录保留历史备份（默认与 db 同级的 backups/）。",
+        "sensitive": "备份包含敏感数据，请妥善保管下载的文件。",
+        "scheduleHelper": "按 Cron 表达式自动生成系统备份并保存在服务器本地，仅支持 SQLite。",
+        "taskHistory": "新建备份（含即时下载）与定时备份的执行记录可在任务管理查看。",
+        "create": "立即备份到服务器",
+        "creating": "正在创建备份…",
+        "files": "服务器本地备份",
+        "empty": "服务器尚无已保存的备份。",
+        "refreshFiles": "刷新列表",
+        "saved": "本地备份设置已保存",
+        "created": "本地备份 {{name}} 已保存",
+        "loadFailed": "读取本地备份设置失败: {{message}}",
+        "createFailed": "创建本地备份失败: {{message}}",
+        "restore": {
+          "title": "从本地备份恢复"
+        },
+        "messages": {
+          "restoreStarted": "本地备份恢复任务已启动",
+          "restoreCompleted": "本地备份恢复完成",
+          "restoreTaskFailed": "本地备份恢复任务失败"
+        }
+      },
+      "download": {
+        "current": "即时生成并下载系统备份",
+        "file": "下载",
+        "failed": "下载备份失败: {{message}}"
+      },
+      "s3": {
+        "title": "S3 兼容存储备份",
+        "subheader": "将系统备份上传到 S3 兼容存储，并可下载或恢复历史备份。",
+        "provider": "服务类型",
+        "providerAliyun": "阿里云 OSS（S3 兼容）",
+        "providerGeneric": "通用 S3 兼容",
+        "providerHelper": "阿里云地域可搜索或手动输入，切换地域会自动填写 Endpoint。",
+        "publicBaseUrl": "公开访问地址（选填）",
+        "publicBaseUrlHelper": "仅用于生成备份链接；匿名访问取决于 Bucket 权限。",
+        "recommendPublicBaseUrl": "使用推荐值",
+        "copyPublicURL": "复制公开链接",
+        "regions": {
+          "cn-beijing": "北京",
+          "cn-hangzhou": "杭州",
+          "cn-shanghai": "上海",
+          "cn-wuhan-lr": "武汉",
+          "cn-qingdao": "青岛",
+          "cn-zhangjiakou": "张家口",
+          "cn-huhehaote": "呼和浩特",
+          "cn-wulanchabu": "乌兰察布",
+          "cn-shenzhen": "深圳",
+          "cn-heyuan": "河源",
+          "cn-guangzhou": "广州",
+          "cn-chengdu": "成都",
+          "cn-zhongwei": "中卫",
+          "cn-hongkong": "中国香港",
+          "ap-northeast-1": "东京",
+          "ap-northeast-2": "首尔",
+          "ap-southeast-1": "新加坡",
+          "ap-southeast-3": "吉隆坡",
+          "ap-southeast-5": "雅加达",
+          "ap-southeast-6": "马尼拉",
+          "ap-southeast-7": "曼谷",
+          "ap-southeast-8": "柔佛州",
+          "sa-east-1": "圣保罗",
+          "eu-central-1": "法兰克福",
+          "eu-west-1": "伦敦",
+          "us-west-1": "硅谷",
+          "us-east-1": "弗吉尼亚",
+          "na-south-1": "墨西哥",
+          "eu-west-2": "巴黎",
+          "me-east-1": "迪拜"
+        },
+        "regionHelper": "AWS Signature V4 签名地域。",
+        "addressing": "寻址方式",
+        "virtualHostStyle": "虚拟主机风格",
+        "addressingHelper": "阿里云和 AWS 通常使用虚拟主机风格；MinIO 按部署方式选择。",
+        "testHelper": "验证连接使用当前表单执行 PutObject，不保存配置；每次覆盖固定测试对象 {{key}}。历史备份列表和下载另需对应读取权限。",
+        "endpoint": "S3 服务地址",
+        "endpointHelper": "填写 S3 兼容服务端点，不含 Bucket、账号、查询参数或锚点；阿里云需保留 s3. 前缀。",
+        "bucket": "Bucket",
+        "region": "区域",
+        "prefix": "对象前缀",
+        "prefixHelper": "备份将保存到此对象前缀下，例如 SublinkPro/backups。",
+        "pathStyle": "路径风格",
+        "secretSaved": "密钥已加密保存",
+        "secretSavedHelper": "密钥已保存；留空不会修改现有密钥。",
+        "secretHelper": "密钥将加密保存。",
+        "clearSecret": "清除已保存的 Secret Access Key",
+        "alerts": {
+          "sensitive": "备份包含敏感数据，建议使用私有 Bucket；公开访问由存储权限决定。",
+          "privateNetwork": "当前允许连接私有网络，仅在访问可信内网存储时启用。",
+          "insecureHttp": "当前允许明文 HTTP 传输备份，仅应在可信隔离内网中使用。"
+        },
+        "form": {
+          "allowInsecureHttp": "允许不安全的 HTTP S3 连接",
+          "scheduleHelper": "按 Cron 表达式自动生成并上传系统备份，仅支持 SQLite。"
+        },
+        "actions": {
+          "upload": "立即备份到 S3"
+        },
+        "restore": {
+          "title": "从 S3 恢复"
+        },
+        "messages": {
+          "publicURLCopied": "公开链接已复制",
+          "publicURLCopyFailed": "复制公开链接失败",
+          "loadFailed": "读取 S3 设置失败: {{message}}",
+          "saved": "S3 设置已保存",
+          "testSuccess": "S3 连接测试通过，测试对象写入成功",
+          "restoreCompleted": "S3 备份恢复完成",
+          "restoreTaskFailed": "S3 备份恢复任务失败",
+          "restoreStarted": "S3 备份已下载，恢复任务已启动"
+        }
+      },
+      "storageApi": {
+        "invalidRequest": "请求参数无效",
+        "invalidSettings": "备份设置无效: {{message}}",
+        "loadFailed": "读取备份设置失败: {{message}}",
+        "saveFailed": "保存备份设置失败: {{message}}",
+        "saved": "备份设置已保存",
+        "loaded": "备份设置已加载",
+        "testFailed": "连接测试失败: {{message}}",
+        "testSucceeded": "连接测试成功",
+        "uploadFailed": "保存备份失败: {{message}}",
+        "uploadSucceeded": "备份 {{name}} 已保存",
+        "listFailed": "读取备份列表失败: {{message}}",
+        "listed": "备份列表已加载",
+        "downloadFailed": "下载备份失败: {{message}}",
+        "restoreFailed": "启动恢复失败: {{message}}",
+        "restoreStarted": "恢复任务已启动",
+        "sqliteOnly": "系统备份当前仅支持 SQLite 数据库"
+      },
       "title": "系统备份与 WebDAV",
       "subheader": "将系统备份上传到 WebDAV，并从远程备份恢复当前实例。",
       "alerts": {
@@ -1385,7 +1718,7 @@
         "restore": "恢复",
         "cancel": "取消",
         "confirmRestore": "确认恢复",
-        "restoring": "正在下载..."
+        "restoring": "正在准备恢复..."
       },
       "files": {
         "title": "远程备份",
@@ -1393,7 +1726,7 @@
       },
       "restore": {
         "title": "从 WebDAV 恢复",
-        "warning": "将下载 {{name}} 并覆盖当前实例的业务数据和模板。操作完成后可能需要重启实例。",
+        "warning": "将使用 {{name}} 覆盖当前实例的业务数据和模板。恢复后可能需要重新登录或重启实例。",
         "includeAccessKeys": "恢复 AccessKey",
         "includeSubLogs": "恢复订阅访问日志",
         "confirm": "我已备份当前实例，并确认覆盖现有数据"
@@ -1726,6 +2059,22 @@
   "nodes": {
     "common": {
       "unknownNode": "未知节点"
+    },
+    "addResult": {
+      "title": "节点添加结果",
+      "stats": {
+        "added": "已添加 {{count}} 个",
+        "skipped": "已跳过 {{count}} 个",
+        "failed": "失败 {{count}} 个",
+        "total": "共 {{count}} 个"
+      },
+      "successAll": "已成功添加全部 {{count}} 个节点",
+      "skippedTitle": "已跳过的重复节点",
+      "unknownNode": "未知节点",
+      "duplicatePrefix": "重复节点：",
+      "sourceLabel": "来源：{{source}}",
+      "groupLabel": "分组：{{group}}",
+      "failedTitle": "添加失败的节点"
     },
     "page": {
       "title": "节点管理",
@@ -2435,7 +2784,34 @@
       "categories": {
         "basic": "基础变量",
         "quality": "质量变量",
-        "unlock": "解锁变量"
+        "unlock": "解锁结果"
+      },
+      "serviceMarks": {
+        "title": "解锁标记",
+        "add": "添加解锁标记",
+        "hint": "命中所选状态时显示简称。",
+        "addService": "选择要显示的服务",
+        "label": "显示简称",
+        "statuses": "这些状态下显示",
+        "displayOptions": "显示选项",
+        "region": "显示地区后缀",
+        "prefix": "标记前缀",
+        "separator": "标记之间的分隔符",
+        "suffix": "标记后缀",
+        "moveUp": "上移 {{service}}",
+        "moveDown": "下移 {{service}}",
+        "remove": "移除 {{service}}",
+        "done": "完成",
+        "samplePreview": "示例预览",
+        "errors": {
+          "syntax": "第 {{block}} 个解锁标记格式无效。",
+          "services": "请为第 {{block}} 个解锁标记选择至少一个服务。",
+          "provider": "第 {{block}} 个解锁标记有一项缺少服务。",
+          "duplicate": "第 {{block}} 个解锁标记中重复选择了 {{provider}}。",
+          "label": "请填写第 {{block}} 个解锁标记中 {{provider}} 的简称。",
+          "statuses": "请为第 {{block}} 个解锁标记中的 {{provider}} 选择至少一个有效状态。",
+          "text": "第 {{block}} 个解锁标记的显示文本不能包含 ASCII 逗号、等号或控制字符。"
+        }
       },
       "vars": {
         "protocol": "协议",
@@ -2926,6 +3302,8 @@
         "deleteError": "批量删除失败",
         "updateSuccess": "批量更新成功",
         "updateError": "批量更新失败",
+        "keepUnchanged": "保持原值",
+        "partialResult": "已更新 {{success}} 条分享，{{failed}} 条失败。仅保留失败条目供重试。",
         "preview": "预览",
         "totalCount": "总数",
         "nameConflict": "以下名称已存在",
@@ -2949,6 +3327,7 @@
         "formatMihomo": "Mihomo",
         "formatSurge": "Surge",
         "formatV2ray": "V2ray",
+        "formatUri": "URI",
         "expandedClients": "扩展客户端",
         "preview": "链接预览",
         "count": "{{count}} 个链接",
@@ -2995,7 +3374,7 @@
         "surgeTemplateNone": "未选择",
         "surgeTemplateHelper": "未检测到可用模板，请检查 Surge 模板是否存在",
         "updateInterval": "更新间隔 (小时)",
-        "updateIntervalHelper": "设置为0时，默认为1天。目前除surge外仅少量clash客户端兼容本参数！",
+        "updateIntervalHelper": "0 表示每天更新。Surge 和少数 Clash 客户端支持此设置。",
         "forceUdp": "强制开启 UDP",
         "skipCertVerify": "跳过证书验证",
         "replaceHost": "替换服务器地址为 Host",
@@ -3115,6 +3494,32 @@
       "nodes": {
         "loading": "节点加载中..."
       }
+    },
+    "devices": {
+      "defaultLimit": "新分享默认设备上限",
+      "limit": "分享链接设备限额",
+      "changeLimit": "修改设备限额",
+      "limitHelp": "请输入 0–10000 的整数；0 表示不限设备数量。",
+      "defaultsHelp": "0 表示不限设备。仅适用于新分享，每条链接独立计数。",
+      "importHelp": "设置正数设备限额后，客户端需发送 X-HWID。请开启客户端的设备标识选项，例如 Karing 的 X-HWID 开关。首次成功下载自动绑定；未绑定的链接提前转发可能被别人抢占名额。",
+      "scopeHelp": "此限制控制订阅下载，不保证阻止复制节点或伪造设备标识。撤销不影响已经下载的节点配置。",
+      "manage": "管理设备",
+      "failed": "设备操作失败",
+      "empty": "尚未绑定设备",
+      "revoked": "已撤销",
+      "active": "已绑定",
+      "firstSeen": "首次绑定",
+      "lastSeen": "最近更新",
+      "name": "设备备注",
+      "restore": "恢复设备",
+      "revoke": "撤销设备",
+      "restoreConfirm": "恢复此设备将占用一个名额；上限已满时无法恢复。",
+      "revokeConfirm": "撤销此设备并释放名额？该设备标识将被拒绝，直到管理员恢复。",
+      "reset": "全部换机重置",
+      "resetConfirm": "将撤销所有已登记设备并更换分享链接。原设备不能重新抢占；请将新链接交付给客户的新设备。",
+      "bound": "设备 {{count}} / {{limit}}",
+      "batch": "批量设置分享链接设备限额",
+      "batchHelp": "默认保持原值，请明确选择要修改的设置。每条分享独立计算设备限额，名额不共享。"
     }
   },
   "hosts": {
@@ -3698,6 +4103,11 @@
   "version": {
     "currentSystemVersion": "当前系统版本",
     "githubRepo": "GitHub 仓库",
+    "channel": {
+      "dev": "开发版",
+      "preview": "预发布",
+      "stable": "稳定版"
+    },
     "status": {
       "current": "当前版本"
     },
@@ -3849,7 +4259,9 @@
       "subUpdate": "订阅更新",
       "tagRule": "标签规则",
       "dbMigration": "数据迁移",
-      "webdavBackup": "WebDAV 备份"
+      "webdavBackup": "WebDAV 备份",
+      "localBackup": "本地备份",
+      "s3Backup": "S3 备份"
     },
     "trigger": {
       "manual": "手动",
@@ -4340,7 +4752,10 @@
     "missingAirport": "机场已删除（{{id}}）",
     "missingPlan": "方案不存在",
     "noJobs": "暂无自动任务",
-    "runTimes": "上次执行：{{last}} · 下次执行：{{next}}",
+    "runTimes": "执行时间",
+    "lastRun": "上次执行",
+    "nextRun": "下次执行",
+    "actions": "操作",
     "confirmDelete": "确认删除“{{name}}”？",
     "deleted": "已删除",
     "saveFailed": "保存失败",
@@ -4349,5 +4764,85 @@
     "editPlan": "编辑检测方案",
     "planName": "方案名称",
     "emptyPlans": "暂无检测方案"
+  },
+  "ruleProviders": {
+    "actions": "操作",
+    "addresses": "规则地址",
+    "remoteAddress": "远程",
+    "downloadAddress": "下载",
+    "size": "大小",
+    "lastUpdated": "最近更新",
+    "title": "规则集",
+    "publicNotice": "下载链接无需登录即可访问。仅保存可公开的规则内容，不要写入密码、令牌或其他敏感信息。",
+    "add": "新建规则集",
+    "updateAll": "更新全部远程规则集",
+    "updatingAll": "正在更新…",
+    "batchRunning": "正在逐条抓取远程规则集，请勿重复操作。手动规则集不会更新；失败时保留上次内容。",
+    "batchResult": "远程规则集更新完成：共 {{total}} 个，成功 {{succeeded}} 个，失败 {{failed}} 个。",
+    "search": "搜索文件名或显示名称",
+    "reload": "刷新列表",
+    "retry": "重试",
+    "empty": "还没有规则集。点击“新建规则集”开始托管规则。",
+    "noMatches": "没有匹配的规则集",
+    "remote": "远程抓取",
+    "manual": "手动维护",
+    "never": "尚未更新",
+    "copy": "复制下载链接",
+    "copyRemote": "复制远程地址",
+    "remoteCopied": "远程地址已复制",
+    "copied": "下载链接已复制",
+    "copyFailed": "自动复制失败，请手动选择地址复制。",
+    "update": "立即更新",
+    "edit": "编辑规则集",
+    "delete": "删除",
+    "name": "文件名",
+    "nameHint": "以字母或数字开头，可用点、下划线和减号，最长 64 个字符，例如 AI.list。",
+    "displayName": "显示名称（可选）",
+    "source": "内容来源",
+    "remoteURL": "远程规则地址",
+    "remoteHint": "支持 HTTP(S) 和 CDN 地址（如 jsDelivr）；不允许本机或私网地址。",
+    "interval": "自动更新间隔（分钟，至少 5）",
+    "import": "从文件导入",
+    "cachedContent": "已缓存内容（只读）",
+    "content": "规则内容",
+    "cancel": "取消",
+    "save": "保存",
+    "saving": "正在保存…",
+    "saved": "规则集已保存",
+    "savedFetchFailed": "规则集配置已保存，但抓取失败：{{error}}。原有内容保持不变。",
+    "refreshed": "{{name}} 已更新",
+    "deleted": "规则集已删除",
+    "deleteTitle": "删除规则集？",
+    "deleteConfirm": "删除 {{name}} 后，其公开下载链接将无法访问。此操作不能撤销。",
+    "noContent": "暂无可下载内容",
+    "messages": {
+      "operationFailed": "操作失败：{{error}}",
+      "invalidId": "规则集 ID 无效"
+    },
+    "proxy": {
+      "title": "GitHub 抓取代理",
+      "server": "代理服务器",
+      "direct": "不使用代理（直连）",
+      "auto": "自动选择可用站",
+      "test": "检测可用性",
+      "testing": "正在检测…",
+      "notice": "GitHub 文件通过所选加速站抓取，其他来源直连。仅用于公开规则，第三方可读取请求地址和内容。",
+      "loading": "正在加载抓取代理配置",
+      "saving": "正在保存选择…",
+      "saved": "抓取代理配置已保存",
+      "testSummary": "检测完成：{{total}} 个代理站，{{passed}} 个可用。",
+      "errorDetails": "查看错误",
+      "available": "可用",
+      "unavailable": "不可用",
+      "ms": "{{ms}} ms"
+    },
+    "contentKind": "内容类型",
+    "text": "文本",
+    "binary": "二进制 / MRS",
+    "fileRequired": "请选择要发布的二进制文件。",
+    "keepFile": "未选择替换文件时保留已有文件。",
+    "invalidUTF8": "文件不是有效 UTF-8 文本。请选择二进制以上传原始字节。",
+    "emptyFile": "二进制文件不能为空。",
+    "fileTooLarge": "文件不能超过 4 MiB。"
   }
 }

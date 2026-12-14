@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -26,6 +27,7 @@ import (
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+	"gorm.io/gorm/logger"
 )
 
 var databaseMigrationRunning atomic.Bool
@@ -59,22 +61,23 @@ type databaseMigrationSource struct {
 }
 
 type databaseMigrationState struct {
-	tx                 *gorm.DB
-	source             *gorm.DB
-	sourceBundle       *databaseMigrationSource
-	options            DatabaseMigrationOptions
-	result             *DatabaseMigrationResult
-	preservedSettings  map[string]string
-	importedSettings   map[string]string
-	importedSubs       []models.Subcription
-	importedSubIDs     map[int]struct{}
-	importedShareIDs   map[int]struct{}
-	nodeNameToID       map[string]int
-	ambiguousNodeNames map[string]struct{}
-	sourceHasShares    bool
-	sourceHasProfiles  bool
-	sourceHasWebhooks  bool
-	sourceHasTemplates bool
+	tx                     *gorm.DB
+	source                 *gorm.DB
+	sourceBundle           *databaseMigrationSource
+	options                DatabaseMigrationOptions
+	result                 *DatabaseMigrationResult
+	preservedSettings      map[string]string
+	targetAPIEncryptionKey string
+	importedSettings       map[string]string
+	importedSubs           []models.Subcription
+	importedSubIDs         map[int]struct{}
+	importedShareIDs       map[int]struct{}
+	nodeNameToID           map[string]int
+	ambiguousNodeNames     map[string]struct{}
+	sourceHasShares        bool
+	sourceHasProfiles      bool
+	sourceHasWebhooks      bool
+	sourceHasTemplates     bool
 }
 
 // RunDatabaseMigrationTask 执行后台数据库迁移任务。
@@ -117,7 +120,8 @@ func RunDatabaseMigrationTask(ctx context.Context, taskID, uploadPath, originalN
 
 func ensureDatabaseMigrationCanRun(currentTaskID string) error {
 	for _, task := range GetTaskManager().GetRunningTasksInfo() {
-		if task.ID != currentTaskID {
+		// 已结束的任务仍会在内存中短暂保留，用于 SSE 通知。
+		if task.ID != currentTaskID && (task.Status == models.TaskStatusRunning || task.Status == models.TaskStatusPending) {
 			return fmt.Errorf("存在进行中的任务 %s，请等待其完成后再迁移", task.Name)
 		}
 	}
@@ -184,19 +188,20 @@ func executeDatabaseMigration(ctx context.Context, taskID, uploadPath, originalN
 	}
 
 	state := &databaseMigrationState{
-		source:             sourceDB,
-		sourceBundle:       sourceBundle,
-		options:            options,
-		result:             result,
-		importedSettings:   make(map[string]string),
-		importedSubIDs:     make(map[int]struct{}),
-		importedShareIDs:   make(map[int]struct{}),
-		nodeNameToID:       make(map[string]int),
-		ambiguousNodeNames: make(map[string]struct{}),
-		sourceHasShares:    sourceDB.Migrator().HasTable(&models.SubscriptionShare{}),
-		sourceHasProfiles:  sourceDB.Migrator().HasTable(&models.NodeCheckProfile{}),
-		sourceHasWebhooks:  sourceDB.Migrator().HasTable(&models.Webhook{}),
-		sourceHasTemplates: sourceDB.Migrator().HasTable(&models.Template{}),
+		source:                 sourceDB,
+		sourceBundle:           sourceBundle,
+		options:                options,
+		result:                 result,
+		targetAPIEncryptionKey: config.GetAPIEncryptionKey(),
+		importedSettings:       make(map[string]string),
+		importedSubIDs:         make(map[int]struct{}),
+		importedShareIDs:       make(map[int]struct{}),
+		nodeNameToID:           make(map[string]int),
+		ambiguousNodeNames:     make(map[string]struct{}),
+		sourceHasShares:        sourceDB.Migrator().HasTable(&models.SubscriptionShare{}),
+		sourceHasProfiles:      sourceDB.Migrator().HasTable(&models.NodeCheckProfile{}),
+		sourceHasWebhooks:      sourceDB.Migrator().HasTable(&models.Webhook{}),
+		sourceHasTemplates:     sourceDB.Migrator().HasTable(&models.Template{}),
 	}
 
 	if err := database.WithTransaction(func(tx *gorm.DB) error {
@@ -216,6 +221,9 @@ func executeDatabaseMigration(ctx context.Context, taskID, uploadPath, originalN
 		}
 
 		if err := importUsers(state); err != nil {
+			return err
+		}
+		if err := importUserPasskeys(state); err != nil {
 			return err
 		}
 		if err := reportStep(fmt.Sprintf("用户导入完成，共 %d 条", state.result.Imported["users"]), nil); err != nil {
@@ -240,6 +248,13 @@ func executeDatabaseMigration(ctx context.Context, taskID, uploadPath, originalN
 			return err
 		}
 		if err := reportStep(fmt.Sprintf("脚本导入完成，共 %d 条", state.result.Imported["scripts"]), nil); err != nil {
+			return err
+		}
+
+		if err := importRuleProviders(state); err != nil {
+			return err
+		}
+		if err := reportStep(fmt.Sprintf("规则集导入完成，共 %d 条", state.result.Imported["rule_providers"]), nil); err != nil {
 			return err
 		}
 
@@ -311,7 +326,7 @@ func executeDatabaseMigration(ctx context.Context, taskID, uploadPath, originalN
 		if err := importSubscriptionShares(state); err != nil {
 			return err
 		}
-		if err := reportStep(fmt.Sprintf("分享链接导入完成，共 %d 条", state.result.Imported["subscription_shares"]), nil); err != nil {
+		if err := reportStep(fmt.Sprintf("分享链接导入完成，共 %d 条、设备 %d 条", state.result.Imported["subscription_shares"], state.result.Imported["share_devices"]), nil); err != nil {
 			return err
 		}
 
@@ -377,6 +392,11 @@ func executeDatabaseMigration(ctx context.Context, taskID, uploadPath, originalN
 		return nil, err
 	}
 
+	config.ApplyRestoredEncryptionKeys(state.targetAPIEncryptionKey, state.preservedSettings[config.LocalAPIEncryptionKeySetting])
+	if err := models.InitSettingCache(); err != nil {
+		return nil, fmt.Errorf("数据库数据已导入，但刷新系统设置失败: %w；建议重启服务", err)
+	}
+
 	if err := reseedTargetSequences(database.DB); err != nil {
 		return nil, err
 	}
@@ -416,6 +436,7 @@ func buildDatabaseMigrationSteps(sourceBundle *databaseMigrationSource, options 
 		"导入系统设置",
 		"导入 Webhook",
 		"导入脚本",
+		"导入规则集",
 		"导入模板元数据",
 		"导入节点",
 		"导入订阅",
@@ -430,7 +451,7 @@ func buildDatabaseMigrationSteps(sourceBundle *databaseMigrationSource, options 
 		steps = append(steps, "导入AccessKey")
 	}
 
-	steps = append(steps, "导入分享链接")
+	steps = append(steps, "导入分享链接及设备状态")
 
 	if options.IncludeSubLogs {
 		steps = append(steps, "导入访问日志")
@@ -529,6 +550,10 @@ func extractMigrationZipTo(zipPath, tempRoot string) (string, error) {
 		return "", fmt.Errorf("读取迁移压缩包失败: %w", err)
 	}
 	defer func() { _ = reader.Close() }()
+
+	if err := backupservice.ValidateRestoreEntries(reader.File); err != nil {
+		return "", err
+	}
 
 	tempDir, err := os.MkdirTemp(tempRoot, "bundle-*")
 	if err != nil {
@@ -633,8 +658,38 @@ func findSQLiteDatabaseFile(root string) (string, error) {
 		return "", fmt.Errorf("压缩包中未找到 db 目录")
 	}
 
+	// 新备份明确记录实际 SQLite 快照位置；旧 ZIP 仍按原有规则查找。
+	markerPath := filepath.Join(root, backupservice.SQLiteBackupMarker)
+	info, err := os.Lstat(markerPath)
+	if err == nil {
+		if !info.Mode().IsRegular() || info.Size() > 4096 {
+			return "", fmt.Errorf("备份数据库标记无效")
+		}
+		data, err := os.ReadFile(markerPath)
+		if err != nil {
+			return "", err
+		}
+		name := string(data)
+		if name == "." || path.Clean(name) != name || strings.Contains(name, "\\") || !filepath.IsLocal(filepath.FromSlash(name)) {
+			return "", fmt.Errorf("备份数据库标记路径无效")
+		}
+		dbDir, err := os.OpenRoot(root)
+		if err != nil {
+			return "", err
+		}
+		defer func() { _ = dbDir.Close() }()
+		fileInfo, err := dbDir.Lstat(filepath.FromSlash(name))
+		if err != nil || !fileInfo.Mode().IsRegular() {
+			return "", fmt.Errorf("备份数据库标记指定的文件不存在或无效")
+		}
+		return filepath.Join(root, filepath.FromSlash(name)), nil
+	}
+	if !os.IsNotExist(err) {
+		return "", err
+	}
+
 	candidates := make([]string, 0)
-	err := filepath.Walk(root, func(path string, info os.FileInfo, walkErr error) error {
+	err = filepath.Walk(root, func(path string, info os.FileInfo, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
@@ -667,7 +722,7 @@ func checkDatabaseMigrationContext(ctx context.Context) error {
 
 func loadPreservedTargetSettings(tx *gorm.DB) (map[string]string, error) {
 	result := make(map[string]string)
-	for _, key := range preservedTargetSettingKeys() {
+	for _, key := range append(preservedTargetSettingKeys(), config.APIEncryptionKeySetting) {
 		var setting models.SystemSetting
 		err := tx.Where(map[string]any{"key": key}).Take(&setting).Error
 		if err == nil {
@@ -686,6 +741,7 @@ func clearTargetBusinessData(tx *gorm.DB) error {
 	modelsInDeleteOrder := []any{
 		&models.IPInfo{},
 		&models.SubLogs{},
+		&models.ShareDevice{},
 		&models.SubscriptionShare{},
 		&models.SubscriptionChainRule{},
 		&models.GroupAirportSort{},
@@ -700,6 +756,7 @@ func clearTargetBusinessData(tx *gorm.DB) error {
 		&models.NodeCheckProfile{},
 		&models.Host{},
 		&models.Template{},
+		&models.RuleProvider{},
 		&models.Script{},
 		&models.Tag{},
 		&models.Airport{},
@@ -707,6 +764,8 @@ func clearTargetBusinessData(tx *gorm.DB) error {
 		&models.Node{},
 		&models.SystemSetting{},
 		&models.Webhook{},
+		&models.UserPasskey{},
+		&models.PasskeyChallenge{},
 		&models.User{},
 	}
 
@@ -741,6 +800,21 @@ func importUsers(state *databaseMigrationState) error {
 	return nil
 }
 
+func importUserPasskeys(state *databaseMigrationState) error {
+	if !state.source.Migrator().HasTable(&models.UserPasskey{}) {
+		return nil
+	}
+	var passkeys []models.UserPasskey
+	if err := state.source.Find(&passkeys).Error; err != nil {
+		return fmt.Errorf("读取源通行密钥失败: %w", err)
+	}
+	if err := insertRecords(state.tx, passkeys); err != nil {
+		return fmt.Errorf("导入通行密钥失败: %w", err)
+	}
+	state.result.Imported["user_passkeys"] = len(passkeys)
+	return nil
+}
+
 func importSystemSettings(state *databaseMigrationState) error {
 	settings := make([]models.SystemSetting, 0)
 	if state.source.Migrator().HasTable(&models.SystemSetting{}) {
@@ -749,24 +823,54 @@ func importSystemSettings(state *databaseMigrationState) error {
 		}
 	}
 
+	var sourceAPIEncryptionKey string
+	var hasSystemAISettings bool
+	for _, setting := range settings {
+		if setting.Key == config.APIEncryptionKeySetting && strings.TrimSpace(setting.Value) != "" {
+			sourceAPIEncryptionKey = setting.Value
+		}
+		if strings.HasPrefix(setting.Key, "ai_") {
+			hasSystemAISettings = true
+		}
+	}
+	if !hasSystemAISettings {
+		legacySettings, err := models.ReadLegacySystemAISettings(state.source)
+		if err != nil {
+			return fmt.Errorf("读取源用户 AI 设置失败: %w", err)
+		}
+		settings = append(settings, legacySettings...)
+	}
+	if sourceAPIEncryptionKey == "" {
+		state.result.Warnings = append(state.result.Warnings, "源备份没有 API 加密密钥，已继续使用当前密钥；如 AI Key 无法读取，请重新填写并保存")
+	} else {
+		if state.targetAPIEncryptionKey != "" && state.targetAPIEncryptionKey != sourceAPIEncryptionKey &&
+			state.preservedSettings[config.LocalAPIEncryptionKeySetting] == "" {
+			state.preservedSettings[config.LocalAPIEncryptionKeySetting] = state.targetAPIEncryptionKey
+		}
+		delete(state.preservedSettings, config.APIEncryptionKeySetting)
+		state.targetAPIEncryptionKey = sourceAPIEncryptionKey
+	}
+
 	filtered := make([]models.SystemSetting, 0, len(settings))
 	for _, setting := range settings {
-		if shouldPreserveTargetSetting(setting.Key) {
+		if shouldPreserveTargetSetting(setting.Key) || (setting.Key == config.APIEncryptionKeySetting && sourceAPIEncryptionKey == "") {
 			continue
 		}
 		if len(setting.Key) > 191 {
 			return fmt.Errorf("系统设置键 %q 长度超过 191，无法迁移", setting.Key)
 		}
 		filtered = append(filtered, setting)
-		state.importedSettings[setting.Key] = setting.Value
+		if setting.Key != config.APIEncryptionKeySetting {
+			state.importedSettings[setting.Key] = setting.Value
+		}
 	}
 
 	for key, value := range state.preservedSettings {
 		filtered = append(filtered, models.SystemSetting{Key: key, Value: value})
-		state.importedSettings[key] = value
 	}
 
-	if err := insertRecords(state.tx, filtered); err != nil {
+	settingsTx := state.tx.Session(&gorm.Session{Logger: state.tx.Logger.LogMode(logger.Silent)})
+	if err := insertRecords(settingsTx, filtered); err != nil {
 		return fmt.Errorf("导入系统设置失败: %w", err)
 	}
 	state.result.Imported["system_settings"] = len(filtered)
@@ -774,8 +878,10 @@ func importSystemSettings(state *databaseMigrationState) error {
 }
 
 func preservedTargetSettingKeys() []string {
-	keys := []string{"jwt_secret", "api_encryption_key", "cloudflared_enabled", "cloudflared_tunnel_token_encrypted"}
+	keys := []string{"jwt_secret", config.LocalAPIEncryptionKeySetting, "cloudflared_enabled", "cloudflared_tunnel_token_encrypted"}
 	keys = append(keys, backupservice.PreservedSettingKeys()...)
+	keys = append(keys, backupservice.LocalPreservedSettingKeys()...)
+	keys = append(keys, backupservice.S3PreservedSettingKeys()...)
 	return append(keys, socks5service.PreservedSettingKeys()...)
 }
 
@@ -1133,6 +1239,34 @@ func importSubscriptionShares(state *databaseMigrationState) error {
 		state.importedShareIDs[share.ID] = struct{}{}
 	}
 	state.result.Imported["subscription_shares"] = len(shares)
+	return importShareDevices(state)
+}
+
+// Device bindings belong to the imported shares, including their revoked state.
+// Older backups without the device table must still clear all target bindings.
+func importShareDevices(state *databaseMigrationState) error {
+	state.result.Imported["share_devices"] = 0
+	if !state.sourceHasShares || !state.source.Migrator().HasTable(&models.ShareDevice{}) {
+		return nil
+	}
+	var devices []models.ShareDevice
+	if err := state.source.Find(&devices).Error; err != nil {
+		return fmt.Errorf("读取源分享设备失败: %w", err)
+	}
+	filtered := make([]models.ShareDevice, 0, len(devices))
+	for _, device := range devices {
+		if _, ok := state.importedShareIDs[device.ShareID]; !ok {
+			continue
+		}
+		filtered = append(filtered, device)
+	}
+	if skipped := len(devices) - len(filtered); skipped > 0 {
+		state.result.Warnings = append(state.result.Warnings, fmt.Sprintf("有 %d 条设备记录因引用不存在的分享链接而被跳过", skipped))
+	}
+	if err := insertRecords(state.tx, filtered); err != nil {
+		return fmt.Errorf("导入分享设备失败: %w", err)
+	}
+	state.result.Imported["share_devices"] = len(filtered)
 	return nil
 }
 
@@ -1309,6 +1443,22 @@ func importNodeCheckProfiles(state *databaseMigrationState) error {
 		}
 		state.result.Imported["node_check_jobs"] = len(jobs)
 	}
+	return nil
+}
+
+func importRuleProviders(state *databaseMigrationState) error {
+	state.result.Imported["rule_providers"] = 0
+	if !state.source.Migrator().HasTable(&models.RuleProvider{}) {
+		return nil
+	}
+	var providers []models.RuleProvider
+	if err := state.source.Find(&providers).Error; err != nil {
+		return fmt.Errorf("读取源规则集失败: %w", err)
+	}
+	if err := insertRecords(state.tx, providers); err != nil {
+		return fmt.Errorf("导入规则集失败: %w", err)
+	}
+	state.result.Imported["rule_providers"] = len(providers)
 	return nil
 }
 
@@ -1516,14 +1666,14 @@ func templateDirPath() string {
 func reloadRuntimeStateAfterMigration() error {
 	// Existing sessions/adapters must not keep routing through pre-restore nodes.
 	socks5service.DefaultManager().Stop()
-	config.Load()
 
 	cache.InvalidateAllTemplateContent()
 
 	initializers := []func() error{
 		models.InitNodeCache,
-		models.InitSettingCache,
+		models.InitRuleProviderCache,
 		models.InitUserCache,
+		models.InitPasskeyCache,
 		models.InitScriptCache,
 		models.InitAirportCache,
 		models.InitGroupAirportSortCache,
@@ -1646,10 +1796,12 @@ func sequenceTables(tx *gorm.DB) []string {
 		&models.AccessKey{},
 		&models.Script{},
 		&models.Template{},
+		&models.RuleProvider{},
 		&models.TagRule{},
 		&models.IPInfo{},
 		&models.Host{},
 		&models.SubscriptionShare{},
+		&models.ShareDevice{},
 		&models.SubscriptionChainRule{},
 		&models.Airport{},
 		&models.GroupAirportSort{},

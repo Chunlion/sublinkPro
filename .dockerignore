@@ -14,6 +14,7 @@ db
 logs
 *.exe
 sublinkPro
+backups
 README.md
 README.en-US.md
 docs

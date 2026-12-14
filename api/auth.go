@@ -17,17 +17,37 @@ import (
 
 // 获取token
 func GetToken(user *models.User) (string, error) {
+	now := time.Now().UTC()
 	credentialSign := models.GenerateCredentialSign(user.Username, user.Password)
 	c := &middlewares.JwtClaims{
 		Username:       user.Username,
 		CredentialSign: credentialSign,
 		RegisteredClaims: jwt.RegisteredClaims{
-			ExpiresAt: jwt.NewNumericDate(time.Now().Add(24 * time.Hour * 14)), // 14天后过期
-			IssuedAt:  jwt.NewNumericDate(time.Now()),                          // 签发时间
+			ExpiresAt: jwt.NewNumericDate(now.AddDate(0, 0, config.GetExpireDays())),
+			IssuedAt:  jwt.NewNumericDate(now),
 			Subject:   user.Username,
 		},
 	}
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, c)
+	return token.SignedString([]byte(config.GetJwtSecret()))
+}
+
+// GetPasskeyToken 为 Passkey 登录签发 JWT，与密码登录共用 SUBLINK_EXPIRE_DAYS 有效期并绑定 Passkey ID 以便吊销
+func GetPasskeyToken(user *models.User, passkeyID int) (string, error) {
+	now := time.Now().UTC()
+	credentialSign := models.GenerateCredentialSign(user.Username, user.Password)
+	claims := &middlewares.JwtClaims{
+		Username:       user.Username,
+		CredentialSign: credentialSign,
+		AuthMethod:     "passkey",
+		PasskeyID:      passkeyID,
+		RegisteredClaims: jwt.RegisteredClaims{
+			ExpiresAt: jwt.NewNumericDate(now.AddDate(0, 0, config.GetExpireDays())),
+			IssuedAt:  jwt.NewNumericDate(now),
+			Subject:   user.Username,
+		},
+	}
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 	return token.SignedString([]byte(config.GetJwtSecret()))
 }
 

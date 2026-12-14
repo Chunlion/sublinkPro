@@ -456,14 +456,10 @@ func subscriptionNodeStableIdentityKey(link string) string {
 	return strings.Join(parts, "|")
 }
 
-func buildCurrentSubscriptionStableIdentityCounts(proxys []protocol.Proxy) map[string]int {
+func buildCurrentSubscriptionStableIdentityCounts(nodes []models.Node) map[string]int {
 	counts := make(map[string]int)
-	for _, proxy := range proxys {
-		link := GenerateProxyLink(proxy)
-		if link == "" {
-			continue
-		}
-		if key := subscriptionNodeStableIdentityKey(link); key != "" {
+	for _, node := range nodes {
+		if key := subscriptionNodeStableIdentityKey(node.Link); key != "" {
 			counts[key]++
 		}
 	}

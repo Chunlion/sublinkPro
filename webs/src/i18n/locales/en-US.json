@@ -45,6 +45,15 @@
       "noToken": "Verification succeeded, but no access token was received.",
       "defaultMessage": "Two-factor verification is required"
     },
+    "passkey": {
+      "loginBtn": "Sign in with Passkey",
+      "verifying": "Verifying passkey...",
+      "orDivider": "or",
+      "unsupported": "Passkeys are not supported in this browser or origin (HTTPS or localhost required)",
+      "beginFailed": "Unable to start passkey sign-in. Please try again later.",
+      "cancelled": "Passkey verification was cancelled",
+      "loginFailed": "Passkey sign-in failed. Please try again."
+    },
     "fallback": {
       "noPermission": "You do not have permission to access this resource",
       "unauthorized": "Unauthorized access",
@@ -114,10 +123,11 @@
       "countryRules": "Country Rules",
       "webhooks": "Webhooks",
       "monitor": "Monitor",
-      "socks5": "SOCKS5 gateway",
+      "socks5": "Proxy gateway",
       "changelog": "Changelog",
       "userCenter": "User Center",
-      "appSettings": "Settings"
+      "appSettings": "Settings",
+      "ruleProviders": "Rule Providers"
     }
   },
   "common": {
@@ -255,6 +265,7 @@
         "noNodesForSource": "No nodes found for source \"{{source}}\"",
         "loadAirportNodesFailed": "Failed to load airport nodes",
         "nameRequired": "Enter an airport name",
+        "priorityInvalid": "Sort priority must be an integer from -2147483648 to 2147483647",
         "urlRequired": "Enter a subscription URL",
         "urlInvalid": "Enter a valid subscription URL",
         "detectProfileRequired": "Select a check strategy first",
@@ -287,12 +298,14 @@
         "logoOptional": "Logo (optional)",
         "subscriptionUrl": "Subscription URL",
         "nodeGroup": "Node group",
+        "priority": "Sort priority",
         "remark": "Remark"
       },
       "helpers": {
         "name": "Airport names must be unique. The name is used as the node source.",
         "subscriptionUrl": "Supports Clash YAML subscriptions and V2Ray Base64 subscriptions",
         "nodeGroup": "Nodes imported from this airport will automatically belong to this group",
+        "priority": "Defaults to 0. Higher numbers appear first. Ties are ordered by ID, lowest first.",
         "remark": "Optional notes to help you manage airports and subscriptions",
         "userAgent": "User-Agent used when pulling subscriptions. Leave blank if not needed."
       },
@@ -460,6 +473,7 @@
       }
     },
     "nodeStats": {
+      "noNodes": "No nodes",
       "untested": "Not tested yet",
       "delayPassed": "Delay passed",
       "speedPassed": "Speed passed",
@@ -582,14 +596,109 @@
       "countryRules": "Country Rules"
     },
     "socks5": {
-      "title": "SOCKS5 gateway",
-      "subheader": "Expose selected SublinkPro nodes through one or more TCP SOCKS5 CONNECT listeners.",
+      "title": "Proxy gateway",
+      "subheader": "Share node pools and routing profiles across SOCKS5, HTTP and Mixed listeners.",
+      "page": {
+        "loading": "Loading…",
+        "tabs": {
+          "overview": "Overview",
+          "listeners": "Listeners",
+          "routing": "Routing",
+          "auth": "Access",
+          "monitor": "Monitor"
+        },
+        "groups": {
+          "listeners": "Gateway settings",
+          "routing": "Default routing policy",
+          "auth": "Shared authentication",
+          "limits": "Connection limits",
+          "advancedRouting": "Advanced routing",
+          "probeSettings": "Automatic health checks",
+          "usernameRouting": "Choose a routing policy by username"
+        },
+        "monitorViews": {
+          "connections": "Active connections",
+          "nodes": "Node load"
+        },
+        "validation": {
+          "username": "Enter a username to enable shared authentication.",
+          "password": "Enter or keep a password to enable shared authentication.",
+          "range": "Enter a whole number from {{min}} to {{max}}.",
+          "credentialLength": "Each credential can be at most 255 bytes.",
+          "clientLimit": "The per-client limit must be at most the listener connection limit.",
+          "fallbackAttempts": "Allow at least two attempts to use fallback nodes."
+        },
+        "running": "Running",
+        "stopped": "Stopped",
+        "enabled": "Enabled in settings",
+        "disabled": "Disabled in settings",
+        "checking": "Reading runtime status",
+        "statusUnknown": "Status unknown",
+        "refreshStatus": "Refresh status",
+        "retry": "Retry",
+        "statusStale": "Could not refresh the status. Showing the last available data. {{message}}",
+        "statusUnavailable": "Could not read the gateway status. {{message}}",
+        "savedListenersTitle": "Configured listeners",
+        "savedListenersHelp": "Review the saved protocols, addresses, and ports here. Once the gateway starts, use the live connection details.",
+        "showAllListeners": "View all {{count}} listeners",
+        "connectTitle": "Connect a client",
+        "connectHelp": "Select a protocol supported by the listener, then enter its address and port.",
+        "proxyAddress": "Proxy address",
+        "copyShort": "Copy",
+        "copyAddress": "Copy address and port",
+        "copied": "Address and port copied",
+        "copyFailed": "Could not copy. You can select the address and port manually.",
+        "protocolLabel": "Protocol",
+        "authLabel": "Authentication",
+        "mixedChoice": "SOCKS5 or HTTP",
+        "requiresAuth": "Username and password required",
+        "noAuth": "No username or password required",
+        "externalAddress": "Server address · port {{port}}",
+        "wildcardHelp": "Enter a server address reachable by your client.",
+        "loopbackHelp": "Reachable only within the gateway’s local environment.",
+        "mixedHelp": "Both protocols use the same port.",
+        "setupListener": "Configure a listener",
+        "setupListenerHelp": "Enable at least one listener, choose a client protocol, and enter a listen address and port.",
+        "setupAuth": "Shared credentials are missing",
+        "setupAuthHelp": "Save a shared username and password, then enable the gateway in Listeners.",
+        "setupEnable": "Enable the proxy gateway",
+        "setupEnableHelp": "Enable and save the gateway in Listeners. Connection details appear here once it starts.",
+        "resumeTitle": "The gateway is enabled and its listeners are stopped",
+        "resumeTitleHelp": "Resume listening with the saved settings.",
+        "configureAuth": "Set up authentication",
+        "configureListeners": "Open Listeners",
+        "start": "Resume gateway",
+        "stop": "Stop temporarily",
+        "stopConfirm": "Disconnect all active connections and stop listening now. The saved enable setting will be kept.",
+        "enabledHelper": "Applies on save. Before enabling the gateway, set up at least one available listener.",
+        "usernameRouting": {
+          "help": "Use one of these formats in the client’s username field. All three use the shared password.",
+          "listener": "Use the listener’s default routing policy.",
+          "profile": "Select the enabled routing policy with the ID japan.",
+          "client": "Select the same policy. When sticky sessions are enabled, user01 identifies a client so its outbound node can be remembered separately.",
+          "independentAccounts": "For separate passwords, create an independent account for each client and assign its routing policy."
+        },
+        "selectionHelp": "Listeners and accounts can use custom policies. Those using the default policy use the selection and pool shown here.",
+        "listenerAuthHelp": "Authentication is required on non-loopback addresses. Use SOCKS5 and HTTP Basic credentials over a trusted network or secure tunnel.",
+        "sharedAuthHelp": "Choose the default authentication requirement. Each listener can override it. Listeners that require authentication can use these shared credentials or independent accounts.",
+        "customProfiles": "Custom policies",
+        "customProfilesHelp": "Choose different node pools and routing for individual listeners or accounts.",
+        "profilesEmpty": "Create a policy when a listener or account needs different nodes.",
+        "applyImmediately": "Applies immediately on save.",
+        "disconnectAllConfirm": "Disconnect all active connections now?",
+        "unsaved": "You have unsaved gateway settings.",
+        "applicationPending": "Settings were saved but could not be applied. Apply again or dismiss this message.",
+        "discard": "Discard changes",
+        "save": "Save and apply",
+        "leaveTitle": "Leave the proxy gateway?",
+        "leaveConfirm": "Leaving this page will discard your current draft."
+      },
       "alerts": {
-        "security": "TCP CONNECT supports adapter reuse, retry, and failure cooldown. Non-loopback listeners require username/password authentication."
+        "security": "Non-loopback listeners require authentication. SOCKS5 and HTTP Basic do not encrypt credentials; use a trusted network or secure tunnel."
       },
       "status": {
         "running": "Running at {{address}}",
-        "stopped": "The SOCKS5 gateway is stopped"
+        "stopped": "The proxy gateway is stopped"
       },
       "monitor": {
         "probeNow": "Probe now",
@@ -615,7 +724,7 @@
           "cooling": "Cooling",
           "unknown": "Unknown"
         },
-        "title": "SOCKS5 runtime monitor",
+        "title": "Proxy runtime monitor",
         "subheader": "Refreshes every 3 seconds while this page is visible",
         "disconnectAll": "Disconnect all",
         "activeConnections": "Active {{count}}",
@@ -626,25 +735,25 @@
         "waitingNode": "Waiting for node",
         "disconnect": "Disconnect",
         "empty": "No active connections",
-        "resetStats": "Reset node stats",
+        "resetStats": "Reset node forwarding stats",
         "resettingStats": "Resetting...",
         "nodeRouting": "Node load and smart score",
-        "nodeRoutingHelper": "Shows active connections, success/failure totals, latency source, and the P2C smart score for each candidate node.",
+        "nodeRoutingHelper": "Forwarding counts come from outbound dial attempts. Node health also reflects active probes.",
         "routingTotalNodes": "Candidates {{count}}",
         "routingActiveNodes": "Nodes carrying traffic {{count}}",
-        "routingActiveConnections": "Node active connections {{count}}",
+        "routingActiveConnections": "Active forwards {{count}}",
         "routingCoolingNodes": "Cooling {{count}}",
-        "routingSuccesses": "Node successes {{count}}",
-        "routingFailures": "Node failures {{count}}",
+        "routingSuccesses": "Successful dials {{count}}",
+        "routingFailures": "Failed dials {{count}}",
         "nodeSearch": "Search nodes",
         "nodeSearchPlaceholder": "Name, ID, group, source, protocol, or country/region",
         "nodeStatusFilter": "Health status",
-        "profileFilter": "Routing profile",
-        "routingStopped": "Start the SOCKS5 gateway to view candidate-node load and smart scores.",
+        "profileFilter": "Candidate profile",
+        "routingStopped": "Start the proxy gateway to view candidate-node load and smart scores.",
         "noRoutingData": "No node routing data matches the current filters.",
         "rowsPerPage": "Rows per page",
         "excludedFromRouting": "Excluded from routing",
-        "consecutiveFailuresShort": "streak {{count}}",
+        "consecutiveFailuresShort": "{{count}} consecutive failures",
         "latencySource": {
           "probe": "Active probe",
           "stored": "Stored node latency",
@@ -652,36 +761,65 @@
         },
         "columns": {
           "node": "Node",
-          "status": "Status",
+          "status": "Health",
           "latency": "Latency",
-          "active": "Active",
-          "successful": "Successful",
-          "failed": "Failed",
+          "active": "Active forwards",
+          "successful": "Successful dials",
+          "failed": "Failed dials",
           "score": "Smart score",
-          "lastSelected": "Last selected"
-        }
+          "lastSelected": "Last routed"
+        },
+        "protocols": {
+          "socks5": "SOCKS5",
+          "http": "HTTP",
+          "httpConnect": "HTTP CONNECT",
+          "mixed": "Mixed"
+        },
+        "phases": {
+          "handshake": "Connecting",
+          "connected": "Transferring",
+          "idle": "Waiting for request"
+        },
+        "summaryLabels": {
+          "activeConnections": "Live connections",
+          "totalConnections": "Connections accepted",
+          "successfulConnections": "Established",
+          "failedConnections": "Failed to establish",
+          "uploadBytes": "Total uploaded",
+          "downloadBytes": "Total downloaded"
+        },
+        "confirmReset": "Confirm reset",
+        "resetGatewayStats": "Reset gateway totals",
+        "resetGatewayConfirm": "Clear the connection, success, failure, upload, and download totals for all listeners. Open connections continue transferring data, and their traffic counts from this point.",
+        "resetNodesConfirm": "Clear successful and failed node dials and last-routed times for all listeners, including nodes outside these filters. Active forwards continue, and probes and dials still update node health.",
+        "gatewayStatsReset": "Gateway totals reset",
+        "resetRefreshFailed": "Statistics were reset. The latest data could not be loaded.",
+        "listenerFilter": "Listener",
+        "allListeners": "All listeners",
+        "allProfiles": "All enabled profiles",
+        "healthDetails": "Health details",
+        "healthSource": "From {{listener}}"
       },
       "profiles": {
-        "title": "SOCKS5 routing profiles",
+        "title": "Proxy routing profiles",
         "subheader": "Give different business accounts independent candidate pools, routing strategies, retries, and sticky sessions.",
         "create": "New routing profile",
-        "default": "Default profile",
-        "createTitle": "Create SOCKS5 routing profile",
-        "editTitle": "Edit SOCKS5 routing profile",
+        "default": "Default policy",
+        "createTitle": "Create proxy routing profile",
+        "editTitle": "Edit proxy routing profile",
         "id": "Profile ID",
         "idHelper": "1-32 lowercase letters, digits, underscores, or hyphens. The ID cannot be changed after creation.",
         "name": "Display name",
         "enabled": "Enable this routing profile",
         "sticky": "Keep the outbound by Profile.Account",
         "stickyHelper": "Usernames with an account use account affinity; profile-only usernames use client-IP affinity.",
-        "usernameHint": "Legacy syntax remains available: {{username}}, {{username}}@japan, or {{username}}@japan.user01 use the shared gateway password. Independent accounts can instead be bound directly to a profile in the account section.",
         "authenticationRequired": "Username/password authentication is disabled, so clients can only use the default profile. Enable authentication to select other routing profiles through the username.",
         "summary": "{{selection}} · {{candidates}} candidates · up to {{attempts}} attempts · {{filters}} filter values",
         "deleteConfirm": "Delete routing profile “{{name}}”? Existing connections stay open, but new connections cannot use it.",
         "messages": {
-          "created": "SOCKS5 routing profile created",
-          "updated": "SOCKS5 routing profile updated",
-          "deleted": "SOCKS5 routing profile deleted"
+          "created": "Proxy routing profile created",
+          "updated": "Proxy routing profile updated",
+          "deleted": "Proxy routing profile deleted"
         }
       },
       "form": {
@@ -691,7 +829,7 @@
         "healthCheckIntervalSecondsHelper": "Run a health sweep every 10-3600 seconds.",
         "healthCheckTimeoutSeconds": "Health check timeout (seconds)",
         "healthCheckTimeoutSecondsHelper": "Timeout for each node probe (1-30 seconds).",
-        "enabled": "Enable SOCKS5 gateway",
+        "enabled": "Enable proxy gateway",
         "listenAddress": "Listen address",
         "listenAddressHelper": "Use 127.0.0.1 for local-only access. Bind to 0.0.0.0 only when intentional.",
         "port": "Listen port",
@@ -720,6 +858,9 @@
         "protocolsPlaceholder": "Leave blank to use all protocols",
         "countries": "Countries/regions",
         "countriesPlaceholder": "Leave blank to use all countries/regions",
+        "tags": "Tags",
+        "tagsPlaceholder": "Search node tags",
+        "tagsLoadFailed": "Could not load node tags",
         "requireAuth": "Require username/password",
         "username": "Username",
         "password": "Password",
@@ -747,11 +888,12 @@
         "stickySessionSpecificHelper": "Strict specific-node routing already fixes the outbound node, so sticky sessions are not needed.",
         "stickySessionMode": "Sticky key",
         "stickySessionModeClientIp": "Client IP",
-        "stickySessionModeUsername": "SOCKS5 username",
+        "stickySessionModeUsername": "Proxy username",
         "stickySessionTtlSeconds": "Sticky TTL (seconds)",
         "stickySessionTtlSecondsHelper": "Range: 60-604800 seconds. Each successful connection refreshes the TTL.",
         "stickySessionUsernameHelper": "Independent accounts use account affinity. Legacy profile-account usernames retain their existing affinity behavior.",
-        "stickySessionUsernameAuthRequired": "Username sticky mode requires SOCKS5 username/password authentication."
+        "stickySessionUsernameAuthRequired": "Username sticky mode requires proxy username/password authentication.",
+        "httpUsernameWarning": "This username contains a colon and is SOCKS5-only. Use a username without colons for HTTP/Mixed."
       },
       "actions": {
         "save": "Save settings",
@@ -761,72 +903,79 @@
         "stopping": "Stopping..."
       },
       "messages": {
-        "healthProbeStarted": "SOCKS5 node health probe started",
-        "healthProbeRunning": "A SOCKS5 node health probe is already running",
-        "runtimeStatsReset": "SOCKS5 node runtime statistics reset",
-        "loadFailed": "Failed to load SOCKS5 settings: {{message}}",
-        "saved": "SOCKS5 settings saved",
-        "saveFailed": "Failed to save SOCKS5 settings: {{message}}",
+        "healthProbeStarted": "Proxy node health probe started",
+        "healthProbeRunning": "A proxy node health probe is already running",
+        "runtimeStatsReset": "Node forwarding statistics reset",
+        "loadFailed": "Failed to load proxy gateway settings: {{message}}",
+        "saved": "Proxy gateway settings saved",
+        "saveFailed": "Failed to save proxy gateway settings: {{message}}",
         "authRequired": "Enter a username and password, or disable authentication.",
-        "stopped": "SOCKS5 gateway stopped",
-        "stopFailed": "Failed to stop SOCKS5 gateway: {{message}}"
+        "stopped": "Proxy gateway stopped",
+        "stopFailed": "Failed to stop proxy gateway: {{message}}"
       },
       "api": {
-        "healthProbeStarted": "SOCKS5 node health probe started",
-        "healthProbeRunning": "SOCKS5 node health probe is already running",
+        "applyFailed": "Settings were saved but could not be applied. {{message}}",
+        "started": "Proxy gateway resumed",
+        "gatewayDisabled": "Enable the gateway and save its settings first.",
+        "noEnabledListeners": "Enable at least one listener first.",
+        "healthLoaded": "Node health loaded",
+        "healthProbeStarted": "Proxy node health probe started",
+        "healthProbeRunning": "Proxy node health probe is already running",
         "healthProbeUnavailable": "The SOCKS5 health probe could not start because the gateway is stopped",
-        "adminRequired": "Only administrators can manage the SOCKS5 gateway",
-        "loaded": "SOCKS5 settings loaded",
-        "loadFailed": "Failed to load SOCKS5 settings: {{message}}",
+        "adminRequired": "Only administrators can manage the proxy gateway",
+        "loaded": "Proxy gateway settings loaded",
+        "loadFailed": "Failed to load proxy gateway settings: {{message}}",
         "invalidRequest": "Invalid request parameters",
-        "invalidSettings": "Invalid SOCKS5 settings: {{message}}",
-        "saved": "SOCKS5 settings saved",
-        "startFailed": "Failed to start SOCKS5 gateway: {{message}}",
-        "stopped": "SOCKS5 gateway stopped",
-        "statusLoaded": "SOCKS5 status loaded",
-        "profilesLoaded": "SOCKS5 routing profiles loaded",
-        "profileLoadFailed": "Failed to load SOCKS5 routing profiles: {{message}}",
-        "profileSaveFailed": "Failed to save SOCKS5 routing profile: {{message}}",
-        "profileApplyFailed": "Failed to apply SOCKS5 routing profile: {{message}}",
-        "profileDeleteFailed": "Failed to delete SOCKS5 routing profile: {{message}}",
-        "profileCreated": "SOCKS5 routing profile created",
-        "profileUpdated": "SOCKS5 routing profile updated",
-        "profileDeleted": "SOCKS5 routing profile deleted",
-        "invalidProfile": "Invalid SOCKS5 routing profile ID",
-        "routingLoaded": "SOCKS5 node routing statistics loaded",
-        "routingLoadFailed": "Failed to load SOCKS5 node routing statistics: {{message}}",
-        "runtimeReset": "SOCKS5 node runtime statistics reset",
+        "invalidSettings": "Invalid proxy gateway settings: {{message}}",
+        "saved": "Proxy gateway settings saved",
+        "startFailed": "Failed to start proxy gateway: {{message}}",
+        "stopped": "Proxy gateway stopped",
+        "statusLoaded": "Proxy status loaded",
+        "profilesLoaded": "Proxy routing profiles loaded",
+        "profileLoadFailed": "Failed to load proxy routing profiles: {{message}}",
+        "profileSaveFailed": "Failed to save proxy routing profile: {{message}}",
+        "profileApplyFailed": "Failed to apply proxy routing profile: {{message}}",
+        "profileDeleteFailed": "Failed to delete proxy routing profile: {{message}}",
+        "profileCreated": "Proxy routing profile created",
+        "profileUpdated": "Proxy routing profile updated",
+        "profileDeleted": "Proxy routing profile deleted",
+        "invalidProfile": "Invalid proxy routing profile ID",
+        "routingLoaded": "Proxy node routing statistics loaded",
+        "monitorListenerUnavailable": "The selected listener is not running",
+        "monitorGatewayUnavailable": "The proxy gateway is not running",
+        "routingLoadFailed": "Failed to load proxy node routing statistics: {{message}}",
+        "runtimeReset": "Proxy node runtime statistics reset",
         "connectionsLoaded": "SOCKS5 connections loaded",
         "connectionClosed": "SOCKS5 connection disconnected",
         "connectionsClosed": "All SOCKS5 connections disconnected",
         "invalidConnection": "Invalid connection ID",
         "connectionNotFound": "Connection not found",
-        "listenersLoaded": "SOCKS5 listeners loaded",
-        "listenerLoadFailed": "Failed to load SOCKS5 listeners: {{message}}",
-        "listenerSaveFailed": "Failed to save SOCKS5 listener: {{message}}",
-        "listenerApplyFailed": "Failed to apply SOCKS5 listener: {{message}}",
-        "listenerDeleteFailed": "Failed to delete SOCKS5 listener: {{message}}",
-        "listenerCreated": "SOCKS5 listener created",
-        "listenerUpdated": "SOCKS5 listener updated",
-        "listenerDeleted": "SOCKS5 listener deleted",
-        "invalidListener": "Invalid SOCKS5 listener ID",
-        "accountsLoaded": "SOCKS5 accounts loaded",
-        "accountLoadFailed": "Failed to load SOCKS5 accounts: {{message}}",
-        "accountSaveFailed": "Failed to save SOCKS5 account: {{message}}",
-        "accountApplyFailed": "Failed to apply SOCKS5 account: {{message}}",
-        "accountDeleteFailed": "Failed to delete SOCKS5 account: {{message}}",
-        "accountCreated": "SOCKS5 account created",
-        "accountUpdated": "SOCKS5 account updated",
-        "accountDeleted": "SOCKS5 account deleted",
-        "invalidAccount": "Invalid SOCKS5 account ID"
+        "listenersLoaded": "Proxy listeners loaded",
+        "listenerLoadFailed": "Failed to load proxy listeners: {{message}}",
+        "listenerSaveFailed": "Failed to save proxy listener: {{message}}",
+        "listenerApplyFailed": "Failed to apply proxy listener: {{message}}",
+        "listenerDeleteFailed": "Failed to delete proxy listener: {{message}}",
+        "listenerCreated": "Proxy listener created",
+        "listenerUpdated": "Proxy listener updated",
+        "listenerDeleted": "Proxy listener deleted",
+        "invalidListener": "Invalid proxy listener ID",
+        "accountsLoaded": "Proxy accounts loaded",
+        "accountLoadFailed": "Failed to load proxy accounts: {{message}}",
+        "accountSaveFailed": "Failed to save proxy account: {{message}}",
+        "accountApplyFailed": "Failed to apply proxy account: {{message}}",
+        "accountDeleteFailed": "Failed to delete proxy account: {{message}}",
+        "accountCreated": "Proxy account created",
+        "accountUpdated": "Proxy account updated",
+        "accountDeleted": "Proxy account deleted",
+        "invalidAccount": "Invalid proxy account ID"
       },
       "accounts": {
-        "title": "SOCKS5 accounts",
+        "title": "Proxy accounts",
         "subheader": "Create independent credentials and bind each account to a routing profile. Legacy gateway credentials remain supported.",
         "create": "New account",
         "empty": "No independent accounts yet.",
-        "createTitle": "Create SOCKS5 account",
-        "editTitle": "Edit SOCKS5 account",
+        "createTitle": "Create proxy account",
+        "editTitle": "Edit proxy account",
         "id": "Account ID",
         "idHelper": "1-32 lowercase letters, digits, underscores, or hyphens. The ID cannot be changed after creation.",
         "username": "Username",
@@ -838,20 +987,20 @@
         "passwordMissing": "Password is missing",
         "profile": "Routing profile",
         "enabled": "Enable this account",
-        "deleteConfirm": "Delete SOCKS5 account “{{username}}”? New connections using it will be rejected.",
+        "deleteConfirm": "Delete proxy account “{{username}}”? New connections using it will be rejected.",
         "messages": {
-          "created": "SOCKS5 account created",
-          "updated": "SOCKS5 account updated",
-          "deleted": "SOCKS5 account deleted"
+          "created": "Proxy account created",
+          "updated": "Proxy account updated",
+          "deleted": "Proxy account deleted"
         }
       },
       "listeners": {
-        "title": "SOCKS5 listeners",
-        "subheader": "Run multiple inbound addresses or ports and choose a default routing profile for each listener.",
+        "title": "Proxy listeners",
+        "subheader": "Edit each listener’s protocol, address, port, and default routing policy here. The initial SOCKS5 listener has the ID default.",
         "create": "New listener",
         "empty": "No listeners configured.",
-        "createTitle": "Create SOCKS5 listener",
-        "editTitle": "Edit SOCKS5 listener",
+        "createTitle": "Create proxy listener",
+        "editTitle": "Edit proxy listener",
         "id": "Listener ID",
         "idHelper": "1-32 lowercase letters, digits, underscores, or hyphens. The ID cannot be changed after creation.",
         "address": "Listen address",
@@ -861,16 +1010,23 @@
         "enabled": "Enable this listener",
         "running": "Running",
         "stopped": "Stopped",
-        "deleteConfirm": "Delete SOCKS5 listener “{{id}}”? Active connections on it will be closed.",
+        "deleteConfirm": "Delete proxy listener “{{id}}”? Active connections on it will be closed.",
         "auth": {
           "inherit": "Inherit gateway authentication",
           "required": "Require authentication",
           "disabled": "No authentication (loopback only)"
         },
         "messages": {
-          "created": "SOCKS5 listener created",
-          "updated": "SOCKS5 listener updated",
-          "deleted": "SOCKS5 listener deleted"
+          "created": "Proxy listener created",
+          "updated": "Proxy listener updated",
+          "deleted": "Proxy listener deleted"
+        },
+        "protocol": "Inbound protocol",
+        "protocolHelper": "HTTP supports plain requests and HTTPS CONNECT. Mixed accepts SOCKS5 and HTTP on one port.",
+        "protocols": {
+          "socks5": "SOCKS5",
+          "http": "HTTP",
+          "mixed": "Mixed (SOCKS5 + HTTP)"
         }
       }
     },
@@ -997,7 +1153,9 @@
       },
       "status": {
         "totpEnabled": "Two-factor authentication enabled",
-        "totpDisabled": "Two-factor authentication disabled"
+        "totpDisabled": "Two-factor authentication disabled",
+        "passkeyCount": "Passkeys: {{count}}",
+        "passkeyDisabled": "No passkeys"
       },
       "actions": {
         "changePassword": "Change password",
@@ -1133,6 +1291,42 @@
         "passwordChanged": "Password changed successfully. Signing in again...",
         "oldPasswordIncorrect": "Old password is incorrect",
         "changeFailed": "Change failed: {{message}}"
+      },
+      "passkey": {
+        "title": "Passkeys",
+        "empty": "No passkeys added yet. Add a passkey to sign in without a password using biometrics, a security key, or a password manager.",
+        "syncedBadge": "Synced",
+        "createdAt": "Added {{time}}",
+        "lastUsedAt": "Last used {{time}}",
+        "neverUsed": "Never",
+        "actions": {
+          "add": "Add Passkey",
+          "continueRegister": "Continue with device",
+          "rename": "Rename"
+        },
+        "fields": {
+          "name": "Passkey name",
+          "namePlaceholder": "e.g., MacBook Touch ID, iPhone, Bitwarden"
+        },
+        "addDialog": {
+          "title": "Add Passkey"
+        },
+        "renameDialog": {
+          "title": "Rename Passkey"
+        },
+        "deleteDialog": {
+          "title": "Delete Passkey",
+          "warning": "Delete passkey \"{{name}}\"? All active sessions signed in with this passkey will be revoked immediately."
+        },
+        "messages": {
+          "added": "Passkey added",
+          "addFailed": "Failed to add passkey: {{message}}",
+          "renamed": "Passkey renamed",
+          "renameFailed": "Failed to rename passkey: {{message}}",
+          "deleted": "Passkey deleted",
+          "deleteFailed": "Failed to delete passkey: {{message}}",
+          "nameRequired": "Please enter a passkey name"
+        }
       }
     },
     "databaseMigration": {
@@ -1296,6 +1490,7 @@
       },
       "status": {
         "title": "Runtime status",
+        "retrying": "Waiting to retry",
         "installed": "cloudflared installed",
         "notInstalled": "cloudflared not installed",
         "running": "Running",
@@ -1341,6 +1536,144 @@
       }
     },
     "backup": {
+      "retention": {
+        "label": "Backups to retain",
+        "helper": "Keep the latest N backups; 0 means unlimited. Old backups generated by this project are cleaned up only after a new backup succeeds.",
+        "remoteHelper": "Keep the latest N backups; 0 means unlimited. Clean up old backups generated by this project only after a new backup succeeds. Remote cleanup requires delete permission.",
+        "invalid": "Enter an integer from 0 to 1000."
+      },
+      "local": {
+        "title": "System backup · Local",
+        "subheader": "Download a fresh system backup or keep backup history on the server (backups/ alongside db by default).",
+        "sensitive": "Backups contain sensitive data. Keep downloaded files secure.",
+        "scheduleHelper": "Create backups on the server on a cron schedule (SQLite only).",
+        "taskHistory": "View records of newly created backups (including immediate downloads) and scheduled backups in Tasks.",
+        "create": "Back up on server now",
+        "creating": "Creating backup…",
+        "files": "Local server backups",
+        "empty": "There are no saved backups on the server.",
+        "refreshFiles": "Refresh list",
+        "saved": "Local backup settings saved",
+        "created": "Local backup {{name}} saved",
+        "loadFailed": "Could not load local backup settings: {{message}}",
+        "createFailed": "Could not create local backup: {{message}}",
+        "restore": {
+          "title": "Restore from local backup"
+        },
+        "messages": {
+          "restoreStarted": "Local backup restore task started",
+          "restoreCompleted": "Local backup restore completed",
+          "restoreTaskFailed": "Local backup restore task failed"
+        }
+      },
+      "download": {
+        "current": "Download fresh system backup",
+        "file": "Download",
+        "failed": "Backup download failed: {{message}}"
+      },
+      "s3": {
+        "title": "S3-compatible storage backup",
+        "subheader": "Upload system backups to S3-compatible storage, then download or restore them.",
+        "provider": "Storage provider",
+        "providerAliyun": "Alibaba Cloud OSS (S3-compatible)",
+        "providerGeneric": "Generic S3-compatible",
+        "providerHelper": "Search or enter an Alibaba Cloud region; changing the region fills in the endpoint automatically.",
+        "publicBaseUrl": "Public base URL (optional)",
+        "publicBaseUrlHelper": "Only used to form backup links. Anonymous access depends on bucket permissions.",
+        "recommendPublicBaseUrl": "Use recommended URL",
+        "copyPublicURL": "Copy public link",
+        "regions": {
+          "cn-beijing": "Beijing",
+          "cn-hangzhou": "Hangzhou",
+          "cn-shanghai": "Shanghai",
+          "cn-wuhan-lr": "Wuhan",
+          "cn-qingdao": "Qingdao",
+          "cn-zhangjiakou": "Zhangjiakou",
+          "cn-huhehaote": "Hohhot",
+          "cn-wulanchabu": "Ulanqab",
+          "cn-shenzhen": "Shenzhen",
+          "cn-heyuan": "Heyuan",
+          "cn-guangzhou": "Guangzhou",
+          "cn-chengdu": "Chengdu",
+          "cn-zhongwei": "Zhongwei",
+          "cn-hongkong": "Hong Kong, China",
+          "ap-northeast-1": "Tokyo",
+          "ap-northeast-2": "Seoul",
+          "ap-southeast-1": "Singapore",
+          "ap-southeast-3": "Kuala Lumpur",
+          "ap-southeast-5": "Jakarta",
+          "ap-southeast-6": "Manila",
+          "ap-southeast-7": "Bangkok",
+          "ap-southeast-8": "Johor",
+          "sa-east-1": "São Paulo",
+          "eu-central-1": "Frankfurt",
+          "eu-west-1": "London",
+          "us-west-1": "Silicon Valley",
+          "us-east-1": "Virginia",
+          "na-south-1": "Mexico",
+          "eu-west-2": "Paris",
+          "me-east-1": "Dubai"
+        },
+        "regionHelper": "AWS Signature V4 signing region.",
+        "addressing": "Addressing style",
+        "virtualHostStyle": "Virtual-hosted style",
+        "addressingHelper": "Alibaba Cloud and AWS usually use virtual-hosted style; choose according to your MinIO deployment.",
+        "testHelper": "The connection test performs PutObject with the current form, without saving it. It overwrites the fixed object {{key}}. Listing and downloading backups also require read permissions.",
+        "endpoint": "S3 endpoint",
+        "endpointHelper": "Enter the S3-compatible endpoint without the bucket, credentials, query parameters, or fragments. Alibaba Cloud endpoints require the s3. prefix.",
+        "bucket": "Bucket",
+        "region": "Region",
+        "prefix": "Object prefix",
+        "prefixHelper": "Backups are stored under this object prefix, for example SublinkPro/backups.",
+        "pathStyle": "Path style",
+        "secretSaved": "Secret key encrypted and saved",
+        "secretSavedHelper": "A secret key is saved. Leave this field empty to keep it unchanged.",
+        "secretHelper": "The secret key is encrypted before storage.",
+        "clearSecret": "Clear the saved secret access key",
+        "alerts": {
+          "sensitive": "Backups contain sensitive data. A private bucket is recommended; public access is determined by storage permissions.",
+          "privateNetwork": "Private-network access is enabled. Use it only for trusted internal storage.",
+          "insecureHttp": "Plain HTTP is enabled for backups. Use only on a trusted isolated network."
+        },
+        "form": {
+          "allowInsecureHttp": "Allow insecure HTTP S3 connections",
+          "scheduleHelper": "Create and upload system backups on a cron schedule (SQLite only)."
+        },
+        "actions": {
+          "upload": "Back up to S3 now"
+        },
+        "restore": {
+          "title": "Restore from S3"
+        },
+        "messages": {
+          "publicURLCopied": "Public link copied",
+          "publicURLCopyFailed": "Could not copy public link",
+          "loadFailed": "Could not load S3 settings: {{message}}",
+          "saved": "S3 settings saved",
+          "testSuccess": "S3 connection test succeeded: test object uploaded",
+          "restoreCompleted": "S3 restore completed",
+          "restoreTaskFailed": "S3 restore failed",
+          "restoreStarted": "S3 backup downloaded; restore task started"
+        }
+      },
+      "storageApi": {
+        "invalidRequest": "Invalid request parameters",
+        "invalidSettings": "Invalid backup settings: {{message}}",
+        "loadFailed": "Could not load backup settings: {{message}}",
+        "saveFailed": "Could not save backup settings: {{message}}",
+        "saved": "Backup settings saved",
+        "loaded": "Backup settings loaded",
+        "testFailed": "Connection test failed: {{message}}",
+        "testSucceeded": "Connection test succeeded",
+        "uploadFailed": "Could not save backup: {{message}}",
+        "uploadSucceeded": "Backup {{name}} saved",
+        "listFailed": "Could not list backups: {{message}}",
+        "listed": "Backup list loaded",
+        "downloadFailed": "Could not download backup: {{message}}",
+        "restoreFailed": "Could not start restore: {{message}}",
+        "restoreStarted": "Restore task started",
+        "sqliteOnly": "System backup currently supports SQLite only"
+      },
       "title": "System Backup and WebDAV",
       "subheader": "Upload system backups to WebDAV and restore this instance from a remote backup.",
       "alerts": {
@@ -1385,7 +1718,7 @@
         "restore": "Restore",
         "cancel": "Cancel",
         "confirmRestore": "Confirm restore",
-        "restoring": "Downloading..."
+        "restoring": "Preparing restore..."
       },
       "files": {
         "title": "Remote backups",
@@ -1393,7 +1726,7 @@
       },
       "restore": {
         "title": "Restore from WebDAV",
-        "warning": "This downloads {{name}} and overwrites business data and templates in the current instance. A restart may be required afterward.",
+        "warning": "This restores {{name}}, overwriting business data and templates in the current instance. You may need to sign in again or restart the instance afterward.",
         "includeAccessKeys": "Restore access keys",
         "includeSubLogs": "Restore subscription access logs",
         "confirm": "I backed up this instance and confirm overwriting the existing data"
@@ -1726,6 +2059,22 @@
   "nodes": {
     "common": {
       "unknownNode": "Unknown node"
+    },
+    "addResult": {
+      "title": "Node Addition Results",
+      "stats": {
+        "added": "Added: {{count}}",
+        "skipped": "Skipped: {{count}}",
+        "failed": "Failed: {{count}}",
+        "total": "Total: {{count}}"
+      },
+      "successAll": "All nodes added successfully ({{count}}).",
+      "skippedTitle": "Skipped duplicate nodes",
+      "unknownNode": "Unknown node",
+      "duplicatePrefix": "Duplicate of",
+      "sourceLabel": "Source: {{source}}",
+      "groupLabel": "Group: {{group}}",
+      "failedTitle": "Failed to add"
     },
     "page": {
       "title": "Node Management",
@@ -2435,7 +2784,34 @@
       "categories": {
         "basic": "Basic variables",
         "quality": "Quality variables",
-        "unlock": "Unlock variables"
+        "unlock": "Unlock results"
+      },
+      "serviceMarks": {
+        "title": "Unlock marks",
+        "add": "Add unlock marks",
+        "hint": "Show a short label when a selected status matches.",
+        "addService": "Choose a service",
+        "label": "Short label",
+        "statuses": "Show for these statuses",
+        "displayOptions": "Display options",
+        "region": "Show region suffix",
+        "prefix": "Prefix",
+        "separator": "Separator between marks",
+        "suffix": "Suffix",
+        "moveUp": "Move {{service}} up",
+        "moveDown": "Move {{service}} down",
+        "remove": "Remove {{service}}",
+        "done": "Done",
+        "samplePreview": "Example preview",
+        "errors": {
+          "syntax": "Unlock marks block {{block}} has an invalid format.",
+          "services": "Select at least one service for unlock marks block {{block}}.",
+          "provider": "An entry in unlock marks block {{block}} is missing its service.",
+          "duplicate": "Unlock marks block {{block}} includes {{provider}} more than once.",
+          "label": "Enter a short label for {{provider}} in unlock marks block {{block}}.",
+          "statuses": "Select at least one valid status for {{provider}} in unlock marks block {{block}}.",
+          "text": "Display text in unlock marks block {{block}} cannot contain ASCII commas, equals signs, or control characters."
+        }
       },
       "vars": {
         "protocol": "Protocol",
@@ -2926,6 +3302,8 @@
         "deleteError": "Batch delete failed",
         "updateSuccess": "Batch updated successfully",
         "updateError": "Batch update failed",
+        "keepUnchanged": "Keep unchanged",
+        "partialResult": "{{success}} shares updated; {{failed}} failed. Only failed shares remain selected for retry.",
         "preview": "Preview",
         "totalCount": "Total",
         "nameConflict": "The following names already exist",
@@ -2949,6 +3327,7 @@
         "formatMihomo": "Mihomo",
         "formatSurge": "Surge",
         "formatV2ray": "V2ray",
+        "formatUri": "URI",
         "expandedClients": "Expanded Clients",
         "preview": "Link Preview",
         "count": "{{count}} links",
@@ -2995,7 +3374,7 @@
         "surgeTemplateNone": "Not selected",
         "surgeTemplateHelper": "No available template detected. Please check if the Surge template exists.",
         "updateInterval": "Update Interval (Hours)",
-        "updateIntervalHelper": "When set to 0, it defaults to 1 day. Currently, besides surge, only a few clash clients support this parameter!",
+        "updateIntervalHelper": "0 means daily. Supported by Surge and a few Clash clients.",
         "forceUdp": "Force Enable UDP",
         "skipCertVerify": "Skip Cert Verification",
         "replaceHost": "Replace Server Address with Host",
@@ -3115,6 +3494,32 @@
       "nodes": {
         "loading": "Loading nodes..."
       }
+    },
+    "devices": {
+      "defaultLimit": "New share device limit",
+      "limit": "Share link device limit",
+      "changeLimit": "Change device limit",
+      "limitHelp": "Enter an integer from 0 to 10000; 0 means unlimited.",
+      "defaultsHelp": "0 means unlimited. Applies to new shares, each with its own limit.",
+      "importHelp": "A positive device limit requires a client that sends X-HWID. Enable device identification in the client, such as the X-HWID option in Karing. The first successful download binds the device; forwarding an unused link may let someone else claim a slot.",
+      "scopeHelp": "This limits subscription downloads, not copied nodes or forged device IDs. Revoking a device does not invalidate previously downloaded node credentials.",
+      "manage": "Manage devices",
+      "failed": "Device operation failed",
+      "empty": "No devices bound yet",
+      "revoked": "Revoked",
+      "active": "Bound",
+      "firstSeen": "First bound",
+      "lastSeen": "Last update",
+      "name": "Device note",
+      "restore": "Restore device",
+      "revoke": "Revoke device",
+      "restoreConfirm": "Restoring this device uses a slot and fails if the limit is full.",
+      "revokeConfirm": "Revoke this device and release its slot? Its ID will be denied until an administrator restores it.",
+      "reset": "Reset all devices",
+      "resetConfirm": "Revoke every registered device and rotate the share link? Old IDs remain revoked. Deliver the new link to the customer’s new device.",
+      "bound": "Devices {{count}} / {{limit}}",
+      "batch": "Batch share link device limits",
+      "batchHelp": "Settings stay unchanged until you choose a change. Each selected share has its own device limit; slots are not pooled."
     }
   },
   "hosts": {
@@ -3698,6 +4103,11 @@
   "version": {
     "currentSystemVersion": "Current system version",
     "githubRepo": "GitHub repository",
+    "channel": {
+      "dev": "Development",
+      "preview": "Preview",
+      "stable": "Stable"
+    },
     "status": {
       "current": "Current"
     },
@@ -3849,7 +4259,9 @@
       "subUpdate": "Subscription update",
       "tagRule": "Tag rule",
       "dbMigration": "Database migration",
-      "webdavBackup": "WebDAV backup"
+      "webdavBackup": "WebDAV backup",
+      "localBackup": "Local backup",
+      "s3Backup": "S3 backup"
     },
     "trigger": {
       "manual": "Manual",
@@ -4340,7 +4752,10 @@
     "missingAirport": "Deleted airport ({{id}})",
     "missingPlan": "Plan missing",
     "noJobs": "No automatic jobs",
-    "runTimes": "Last run: {{last}} · Next run: {{next}}",
+    "runTimes": "Run times",
+    "lastRun": "Last run",
+    "nextRun": "Next run",
+    "actions": "Actions",
     "confirmDelete": "Delete “{{name}}”?",
     "deleted": "Deleted",
     "saveFailed": "Failed to save",
@@ -4349,5 +4764,85 @@
     "editPlan": "Edit detection plan",
     "planName": "Plan name",
     "emptyPlans": "No detection plans"
+  },
+  "ruleProviders": {
+    "actions": "Actions",
+    "addresses": "Rule URLs",
+    "remoteAddress": "Remote",
+    "downloadAddress": "Download",
+    "size": "Size",
+    "lastUpdated": "Last updated",
+    "title": "Rule Providers",
+    "publicNotice": "Download links are public and require no sign-in. Only store public rules, never passwords, tokens or other sensitive information.",
+    "add": "New rule provider",
+    "updateAll": "Update all remote rules",
+    "updatingAll": "Updating…",
+    "batchRunning": "Fetching remote rule providers. Please wait before starting another action. Manual rules are excluded; failed updates keep the previous content.",
+    "batchResult": "Remote updates complete: {{total}} total, {{succeeded}} succeeded, {{failed}} failed.",
+    "search": "Search filename or display name",
+    "reload": "Reload list",
+    "retry": "Retry",
+    "empty": "No rule providers yet. Choose “New rule provider” to host your first rule file.",
+    "noMatches": "No matching rule providers",
+    "remote": "Remote",
+    "manual": "Manual",
+    "never": "Not updated yet",
+    "copy": "Copy download link",
+    "copyRemote": "Copy remote URL",
+    "remoteCopied": "Remote URL copied",
+    "copied": "Download link copied",
+    "copyFailed": "Automatic copying failed. Select and copy the address manually.",
+    "update": "Update now",
+    "edit": "Edit rule provider",
+    "delete": "Delete",
+    "name": "Filename",
+    "nameHint": "Start with a letter or digit. Use letters, digits, dots, underscores or hyphens, up to 64 characters, e.g. AI.list.",
+    "displayName": "Display name (optional)",
+    "source": "Content source",
+    "remoteURL": "Remote rule URL",
+    "remoteHint": "HTTP(S) and CDN URLs (such as jsDelivr) are supported. Local and private network addresses are not allowed.",
+    "interval": "Automatic update interval (minutes, minimum 5)",
+    "import": "Import file",
+    "cachedContent": "Cached content (read-only)",
+    "content": "Rule content",
+    "cancel": "Cancel",
+    "save": "Save",
+    "saving": "Saving…",
+    "saved": "Rule provider saved",
+    "savedFetchFailed": "Settings saved, but fetching failed: {{error}}. Previous content is unchanged.",
+    "refreshed": "{{name}} updated",
+    "deleted": "Rule provider deleted",
+    "deleteTitle": "Delete rule provider?",
+    "deleteConfirm": "The public download link for {{name}} will stop working. This cannot be undone.",
+    "noContent": "No downloadable content yet",
+    "messages": {
+      "operationFailed": "Operation failed: {{error}}",
+      "invalidId": "Invalid rule provider ID"
+    },
+    "proxy": {
+      "title": "GitHub fetch proxy",
+      "server": "Proxy server",
+      "direct": "No proxy (direct)",
+      "auto": "Select an available server automatically",
+      "test": "Test availability",
+      "testing": "Testing…",
+      "notice": "GitHub files use the selected proxy; other sources connect directly. Use public rules only: the third party can read request URLs and content.",
+      "loading": "Loading fetch proxy settings",
+      "saving": "Saving selection…",
+      "saved": "Fetch proxy settings saved",
+      "testSummary": "Test complete: {{passed}} of {{total}} proxy servers available.",
+      "errorDetails": "Show error",
+      "available": "Available",
+      "unavailable": "Unavailable",
+      "ms": "{{ms}} ms"
+    },
+    "contentKind": "Content type",
+    "text": "Text",
+    "binary": "Binary / MRS",
+    "fileRequired": "Choose a binary file to publish.",
+    "keepFile": "Keep the existing file unless you select a replacement.",
+    "invalidUTF8": "This file is not valid UTF-8 text. Choose binary to upload its original bytes.",
+    "emptyFile": "Binary files must not be empty.",
+    "fileTooLarge": "Files must be at most 4 MiB."
   }
 }

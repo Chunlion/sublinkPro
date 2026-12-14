@@ -59,6 +59,10 @@ import ConfirmDialog from './ConfirmDialog';
 import ShareBatchCreateDialog from './ShareBatchCreateDialog';
 import ShareBatchUpdateDialog from './ShareBatchUpdateDialog';
 import ShareExportDialog from './ShareExportDialog';
+import DevicePolicyFields, { validDeviceLimit } from './DevicePolicyFields';
+import ShareDevicesDialog from './ShareDevicesDialog';
+import { buildShareUpdateData, buildShareBatchUpdates, resolveSelectedShares, runShareBatchUpdates } from './shareBatchUpdate';
+import DevicesIcon from '@mui/icons-material/Devices';
 
 const EXPIRE_TYPE_NEVER = 0;
 const EXPIRE_TYPE_DAYS = 1;
@@ -69,7 +73,8 @@ const NATIVE_CLIENT_LINKS = [
   { key: 'clash', client: 'clash' },
   { key: 'mihomo', client: 'mihomo' },
   { key: 'surge', client: 'surge' },
-  { key: 'v2ray', client: 'v2ray' }
+  { key: 'v2ray', client: 'v2ray' },
+  { key: 'uri', client: 'uri' }
 ];
 
 const EXPANDED_CLIENT_LINKS = [
@@ -80,11 +85,10 @@ const EXPANDED_CLIENT_LINKS = [
   { key: 'shadowrocket', client: 'shadowrocket' },
   { key: 'quantumultX', client: 'quanx' },
   { key: 'singBox', client: 'sing-box' },
-  { key: 'uri', client: 'uri' },
   { key: 'json', client: 'json' }
 ];
 
-export default function ShareManageDialog({ open, subscription, onClose, showMessage }) {
+export default function ShareManageDialog({ open, subscription, onClose, onCopy, showMessage }) {
   const theme = useTheme();
   const { t, i18n } = useTranslation();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
@@ -96,6 +100,7 @@ export default function ShareManageDialog({ open, subscription, onClose, showMes
   const { primaryText, secondaryText, tertiaryText } = getReadableTextTokens(theme, isDark);
 
   const [shares, setShares] = useState([]);
+  const [deviceShare, setDeviceShare] = useState(null);
   const [loading, setLoading] = useState(false);
   const [searching, setSearching] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -116,6 +121,9 @@ export default function ShareManageDialog({ open, subscription, onClose, showMes
   const [batchCreateOpen, setBatchCreateOpen] = useState(false);
   const [batchUpdateOpen, setBatchUpdateOpen] = useState(false);
   const [batchUpdateMode, setBatchUpdateMode] = useState('expire'); // 'expire' or 'enabled'
+  const [batchResults, setBatchResults] = useState([]);
+  const [batchShareSnapshots, setBatchShareSnapshots] = useState([]);
+  const [batchBusy, setBatchBusy] = useState(false);
   const [exportDialogOpen, setExportDialogOpen] = useState(false);
 
   const [systemDomainConfig, setSystemDomainConfig] = useState('');
@@ -132,7 +140,8 @@ export default function ShareManageDialog({ open, subscription, onClose, showMes
     expire_type: EXPIRE_TYPE_NEVER,
     expire_days: 30,
     expire_at: '',
-    enabled: true
+    enabled: true,
+    max_devices: subscription?.DefaultMaxDevices ?? 0
   });
 
   const [qrOpen, setQrOpen] = useState(false);
@@ -301,6 +310,7 @@ export default function ShareManageDialog({ open, subscription, onClose, showMes
       // 重置状态
       setSearchQuery('');
       setSelectedShares([]);
+      setBatchShareSnapshots([]);
       setPage(1);
       setHasMore(true);
       setSortBy('');
@@ -312,11 +322,6 @@ export default function ShareManageDialog({ open, subscription, onClose, showMes
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, subscription?.ID]);
-
-  const copyToClipboard = (text) => {
-    navigator.clipboard.writeText(text);
-    showMessage?.(t('common.copied'), 'success');
-  };
 
   const handleOpenDetail = (share) => {
     setDetailShare(share);
@@ -331,7 +336,8 @@ export default function ShareManageDialog({ open, subscription, onClose, showMes
       expire_type: EXPIRE_TYPE_NEVER,
       expire_days: 30,
       expire_at: '',
-      enabled: true
+      enabled: true,
+      max_devices: subscription?.DefaultMaxDevices ?? 0
     });
     setFormOpen(true);
   };
@@ -345,20 +351,21 @@ export default function ShareManageDialog({ open, subscription, onClose, showMes
       expire_type: share.expire_type || EXPIRE_TYPE_NEVER,
       expire_days: share.expire_days || 30,
       expire_at: share.expire_at ? share.expire_at.substring(0, 16) : '',
-      enabled: share.enabled !== false
+      enabled: share.enabled !== false,
+      max_devices: share.max_devices ?? 0
     });
     setFormOpen(true);
   };
 
   const handleSave = async () => {
+    if (!validDeviceLimit(formData.max_devices)) {
+      showMessage?.(t('subscriptions.devices.limitHelp'), 'error');
+      return;
+    }
     try {
-      const data = {
-        ...formData,
-        subscription_id: subscription.ID
-      };
+      const data = buildShareUpdateData(formData, editingShare, subscription.ID);
 
       if (editingShare) {
-        data.id = editingShare.id;
         await updateShare(data);
         showMessage?.(t('subscriptions.share.messages.updateSuccess'), 'success');
       } else {
@@ -486,6 +493,7 @@ export default function ShareManageDialog({ open, subscription, onClose, showMes
       return;
     }
     setBatchUpdateMode('expire');
+    setBatchResults([]);
     setBatchUpdateOpen(true);
   };
 
@@ -495,60 +503,40 @@ export default function ShareManageDialog({ open, subscription, onClose, showMes
       return;
     }
     setBatchUpdateMode('enabled');
+    setBatchResults([]);
     setBatchUpdateOpen(true);
   };
 
   const handleBatchUpdate = async (data) => {
+    if (batchBusy) return;
+    const selected = resolveSelectedShares(selectedShares, shares, batchShareSnapshots);
+    const batches = buildShareBatchUpdates(batchUpdateMode, data, selectedShares, selected);
+    if (batches.length === 0) return;
+    // The list refresh reloads page 1; retain failed rows from later pages for retry.
+    setBatchShareSnapshots(selected);
+    setBatchBusy(true);
+    setBatchResults([]);
     try {
-      const updates = {};
-
-      if (batchUpdateMode === 'expire') {
-        updates.expire_type = data.expireType;
-        updates.expire_days = data.expireDays;
-        updates.expire_at = data.expireAt;
-      } else if (batchUpdateMode === 'enabled') {
-        if (data.action === 'enable') {
-          updates.enabled = true;
-        } else if (data.action === 'disable') {
-          updates.enabled = false;
-        } else if (data.action === 'toggle') {
-          // 反转状态需要分别处理每个分享
-          const enableIds = [];
-          const disableIds = [];
-          selectedShares.forEach((id) => {
-            const share = shares.find((s) => s.id === id);
-            if (share) {
-              if (share.enabled) {
-                disableIds.push(id);
-              } else {
-                enableIds.push(id);
-              }
-            }
-          });
-
-          if (enableIds.length > 0) {
-            await batchUpdateShares(enableIds, { enabled: true });
-          }
-          if (disableIds.length > 0) {
-            await batchUpdateShares(disableIds, { enabled: false });
-          }
-
-          showMessage?.(t('subscriptions.share.batch.updateSuccess'), 'success');
-          fetchShares();
-          setSelectedShares([]);
-          setBatchUpdateOpen(false);
-          return;
-        }
+      const results = await runShareBatchUpdates(batches, batchUpdateShares, t('subscriptions.share.batch.updateError'));
+      const failures = results.filter((result) => !result.success);
+      setBatchResults(results);
+      await fetchShares(extractTokenFromInput(searchQuery), false, null, null, true);
+      setSelectedShares(failures.map((result) => result.id));
+      if (failures.length > 0) {
+        showMessage?.(
+          t('subscriptions.share.batch.partialResult', { success: results.length - failures.length, failed: failures.length }),
+          'warning'
+        );
+      } else {
+        showMessage?.(t('subscriptions.share.batch.updateSuccess'), 'success');
+        setBatchUpdateOpen(false);
       }
-
-      await batchUpdateShares(selectedShares, updates);
-      showMessage?.(t('subscriptions.share.batch.updateSuccess'), 'success');
-      fetchShares();
-      setSelectedShares([]);
-      setBatchUpdateOpen(false);
     } catch (error) {
       console.error('Failed to batch update:', error);
       showMessage?.(error.response?.data?.msg || t('subscriptions.share.batch.updateError'), 'error');
+      await fetchShares(extractTokenFromInput(searchQuery), false, null, null, true);
+    } finally {
+      setBatchBusy(false);
     }
   };
 
@@ -818,10 +806,24 @@ export default function ShareManageDialog({ open, subscription, onClose, showMes
                 </Stack>
                 <Typography variant="caption" sx={{ color: expired ? tertiaryText : secondaryText }}>
                   {t('subscriptions.share.cardMeta', { expire: getExpireText(share), count: share.access_count || 0 })}
+                  {' · '}
+                  {t('subscriptions.devices.bound', { count: share.device_count || 0, limit: share.max_devices || '∞' })}
                 </Typography>
               </Box>
             </Box>
             <Stack direction="row" spacing={0.5}>
+              <Tooltip title={t('subscriptions.devices.manage')}>
+                <IconButton
+                  size="small"
+                  sx={actionIconButtonSx}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setDeviceShare(share);
+                  }}
+                >
+                  <DevicesIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
               <Tooltip title={t('subscriptions.share.actions.accessLogs')}>
                 <IconButton size="small" onClick={(e) => handleViewLogs(share, e)} sx={actionIconButtonSx}>
                   <HistoryIcon fontSize="small" />
@@ -963,6 +965,16 @@ export default function ShareManageDialog({ open, subscription, onClose, showMes
                   </Button>
                   <Button size="small" onClick={handleBatchUpdateExpire}>
                     {t('subscriptions.share.batch.updateExpire')}
+                  </Button>
+                  <Button
+                    size="small"
+                    onClick={() => {
+                      setBatchUpdateMode('devices');
+                      setBatchResults([]);
+                      setBatchUpdateOpen(true);
+                    }}
+                  >
+                    {t('subscriptions.devices.batch')}
                   </Button>
                   <Button size="small" onClick={handleBatchToggleEnabled}>
                     {t('subscriptions.share.batch.toggleEnabled')}
@@ -1166,7 +1178,7 @@ export default function ShareManageDialog({ open, subscription, onClose, showMes
         clientUrls={detailClientUrls}
         onClose={() => setDetailOpen(false)}
         onQrCode={handleQrCode}
-        onCopy={copyToClipboard}
+        onCopy={onCopy}
       />
 
       <Dialog
@@ -1249,6 +1261,15 @@ export default function ShareManageDialog({ open, subscription, onClose, showMes
               />
             )}
 
+            <DevicePolicyFields
+              maxDevices={formData.max_devices}
+              onChange={(patch) =>
+                setFormData({
+                  ...formData,
+                  ...(patch.maxDevices !== undefined ? { max_devices: patch.maxDevices } : {})
+                })
+              }
+            />
             {editingShare && (
               <FormControlLabel
                 control={<Switch checked={formData.enabled} onChange={(e) => setFormData({ ...formData, enabled: e.target.checked })} />}
@@ -1273,7 +1294,7 @@ export default function ShareManageDialog({ open, subscription, onClose, showMes
         onClose={() => setLogsOpen(false)}
       />
 
-      <QrCodeDialog open={qrOpen} title={qrTitle} url={qrUrl} onClose={() => setQrOpen(false)} onCopy={copyToClipboard} />
+      <QrCodeDialog open={qrOpen} title={qrTitle} url={qrUrl} onClose={() => setQrOpen(false)} onCopy={onCopy} />
 
       <ConfirmDialog
         open={confirmOpen}
@@ -1283,6 +1304,14 @@ export default function ShareManageDialog({ open, subscription, onClose, showMes
         onConfirm={confirmInfo.onConfirm}
       />
 
+      <ShareDevicesDialog
+        share={deviceShare}
+        onClose={() => setDeviceShare(null)}
+        onChanged={() => {
+          fetchShares();
+          setDetailOpen(false);
+        }}
+      />
       <ShareBatchCreateDialog
         open={batchCreateOpen}
         subscription={subscription}
@@ -1294,9 +1323,11 @@ export default function ShareManageDialog({ open, subscription, onClose, showMes
       <ShareBatchUpdateDialog
         open={batchUpdateOpen}
         mode={batchUpdateMode}
-        shares={shares.filter((s) => selectedShares.includes(s.id))}
+        shares={resolveSelectedShares(selectedShares, shares, batchShareSnapshots)}
         onClose={() => setBatchUpdateOpen(false)}
         onSubmit={handleBatchUpdate}
+        results={batchResults}
+        busy={batchBusy}
       />
 
       <ShareExportDialog

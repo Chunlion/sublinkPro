@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -101,6 +102,7 @@ func setupClientsAPITestDB(t *testing.T) {
 		&models.SubcriptionAirport{},
 		&models.SubcriptionScript{},
 		&models.SubscriptionShare{},
+		&models.ShareDevice{},
 		&models.SubscriptionChainRule{},
 		&models.Script{},
 		&models.SystemSetting{},
@@ -636,7 +638,7 @@ func TestRenderPreparedV2raySkipsProtocolUnsupportedLinks(t *testing.T) {
 		},
 	}
 
-	renderPreparedV2ray(ginContext, prepared)
+	renderPreparedLinkSubscription(ginContext, prepared)
 	decoded := utils.Base64Decode(recorder.Body.String())
 	if strings.Contains(decoded, "mieru://") || strings.Contains(decoded, "mierus://") {
 		t.Fatalf("v2ray output leaked mieru link: %s", decoded)
@@ -660,7 +662,7 @@ func TestRenderPreparedV2rayUsesDuplicateIndexVariable(t *testing.T) {
 	ginContext, _ := gin.CreateTestContext(recorder)
 	ginContext.Request = httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/c/?client=v2ray", nil)
 
-	renderPreparedV2ray(ginContext, preparedClientResponse{
+	renderPreparedLinkSubscription(ginContext, preparedClientResponse{
 		ClientType: "v2ray",
 		Mode:       clientResponseNormal,
 		SubName:    "duplicate-name-sub",
@@ -688,6 +690,7 @@ func TestShouldSkipV2rayLinkUsesProtocolClientSupport(t *testing.T) {
 	}{
 		{name: "mieru unsupported", link: "mieru://user:password@mieru.example.com:2999?transport=TCP#m", skip: true},
 		{name: "mierus support alias unsupported", link: "mierus://official.example.com:2999?profile=raw#m", skip: true},
+		{name: "sudoku unsupported", link: protocol.EncodeSudokuURL(protocol.Sudoku{Server: "example.invalid", Port: 443, Key: "test-key"}), skip: true},
 		{name: "ss default supported", link: "ss://YWVzLTEyOC1nY206cGFzc0BleGFtcGxlLmNvbTo0NDM=#ss-node", skip: false},
 		{name: "unknown raw preserved", link: "unknown-protocol://example.com/raw#unknown", skip: false},
 	} {
@@ -1166,6 +1169,32 @@ func TestRenderPreparedClientUsesDuplicateIndexVariableForDuplicateProxyNames(t 
 	}
 }
 
+func TestRenderPreparedClientServiceMarks(t *testing.T) {
+	rule := `$Source$ServiceMarks({"prefix":" · ","services":[{"provider":"openai","label":"GPT","acceptedStatuses":["partial"]}]})$DuplicateIndex`
+	nodes := testClientProxyNameNodes(true)
+	nodes[0].UnlockSummary = `{"providers":[{"provider":"openai","status":"partial"}]}`
+	for _, client := range []string{"clash", "surge"} {
+		t.Run(client, func(t *testing.T) {
+			names := renderPreparedClientProxyNames(t, client, rule, nodes)
+			if got := strings.Join(names, "|"); got != "source-a · GPT|source-a · GPT1|source-a" {
+				t.Fatalf("proxy names = %q", got)
+			}
+		})
+	}
+
+	gin.SetMode(gin.TestMode)
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/c/?client=uri", nil)
+	renderPreparedLinkSubscription(c, preparedClientResponse{
+		ClientType: "uri", Mode: clientResponseNormal, SubName: "service-marks",
+		Subscription: models.Subcription{NodeNameRule: rule, Nodes: nodes},
+	})
+	if got := recorder.Body.String(); !strings.Contains(got, "#source-a%20%C2%B7%20GPT\n") || !strings.Contains(got, "#source-a%20%C2%B7%20GPT1\n") {
+		t.Fatalf("URI output did not contain the same marked names: %s", got)
+	}
+}
+
 func TestRenderPreparedSurgeUsesSubscriptionUpdateIntervalSeconds(t *testing.T) {
 	setupClientsAPITestDB(t)
 	surgeTemplatePath := writeTestSurgeTemplate(t)
@@ -1278,6 +1307,85 @@ func TestGetClientInvalidShareReturnsSyntheticV2rayNode(t *testing.T) {
 	}
 }
 
+func TestGetClientURIRendersNativeLinks(t *testing.T) {
+	setupClientsAPITestDB(t)
+
+	sub := models.Subcription{Name: "native-uri", NodeNameRule: "renamed-$Index"}
+	if err := sub.Add(); err != nil {
+		t.Fatalf("add subscription: %v", err)
+	}
+	const rawVLESS = "vless://1a2b3c4d-1234-1234-1234-1234567890ab@example.com:443?alpn=h2,http/1.1&futureOption=a%2Fb"
+	const rawOther = "future-proxy://secret@example.com:1234?mode=a,b#original"
+	const openVPN = "openvpn://example.com:1194?proto=udp"
+	sudokuLink := protocol.EncodeSudokuURL(protocol.Sudoku{Server: "example.com", Port: 443, Key: "test-key", Name: "sudoku"})
+	sudoku, err := protocol.DecodeSudokuURL(sudokuLink)
+	if err != nil {
+		t.Fatalf("decode Sudoku fixture: %v", err)
+	}
+	sub.Nodes = []models.Node{
+		{Name: "bundle", LinkName: "bundle", Link: rawVLESS + "#original," + rawOther, Protocol: "vless", Source: "manual"},
+		{Name: "snell", LinkName: "snell", Link: "snell://example.com:4443?psk=secret&version=3#snell", Protocol: "snell", Source: "manual"},
+		{Name: "openvpn", LinkName: "openvpn", Link: openVPN + "#openvpn", Protocol: "openvpn", Source: "manual"},
+		{Name: "sudoku", LinkName: "sudoku", Link: sudokuLink, Protocol: "sudoku", Source: "manual"},
+	}
+	for i := range sub.Nodes {
+		if err := sub.Nodes[i].Add(); err != nil {
+			t.Fatalf("add node: %v", err)
+		}
+	}
+	if err := sub.AddNode(); err != nil {
+		t.Fatalf("attach nodes: %v", err)
+	}
+	share := models.SubscriptionShare{SubscriptionID: sub.ID, Token: "native-uri-token", Name: "Native URI", Enabled: true}
+	if err := share.Add(); err != nil {
+		t.Fatalf("add share: %v", err)
+	}
+
+	sudoku.Name = "renamed-4"
+	wantBody := strings.Join([]string{
+		rawVLESS + "#renamed-1",
+		rawOther,
+		"snell://example.com:4443?psk=secret&version=3#renamed-2",
+		openVPN + "#renamed-3",
+		protocol.EncodeSudokuURL(sudoku),
+	}, "\n") + "\n"
+	for _, client := range []string{"uri", "v2ray-uri", "v2rayuri"} {
+		t.Run(client, func(t *testing.T) {
+			path := "/c/?token=native-uri-token&client=" + client
+			for _, method := range []string{http.MethodGet, http.MethodHead} {
+				rec := performClientRequest(t, method, path)
+				if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "text/plain; charset=utf-8" {
+					t.Fatalf("%s: unexpected response %d, headers %v", method, rec.Code, rec.Header())
+				}
+				if !strings.Contains(rec.Header().Get("Content-Disposition"), "native-uri.txt") || rec.Header().Get("profile-title") != "native-uri" {
+					t.Fatalf("%s: missing subscription headers: %v", method, rec.Header())
+				}
+				want := wantBody
+				if method == http.MethodHead {
+					want = ""
+				}
+				if got := rec.Body.String(); got != want {
+					t.Fatalf("%s: got body %q, want %q", method, got, want)
+				}
+			}
+		})
+	}
+
+	v2ray := performClientRequest(t, http.MethodGet, "/c/?token=native-uri-token&client=v2ray")
+	if v2ray.Code != http.StatusOK {
+		t.Fatalf("V2Ray: unexpected response %d, body %q", v2ray.Code, v2ray.Body.String())
+	}
+	v2rayLinks := utils.Base64Decode(v2ray.Body.String())
+	if !strings.Contains(v2rayLinks, "vless://") {
+		t.Fatalf("V2Ray: missing supported link in %q", v2rayLinks)
+	}
+	for _, scheme := range []string{"snell://", "openvpn://", "sudoku://"} {
+		if strings.Contains(v2rayLinks, scheme) {
+			t.Fatalf("V2Ray: unexpected %s link in %q", scheme, v2rayLinks)
+		}
+	}
+}
+
 func TestGetClientExpandedTargetRequiresConfiguredSubStore(t *testing.T) {
 	setupClientsAPITestDB(t)
 	clashTemplatePath := writeTestClashTemplate(t)
@@ -1325,6 +1433,121 @@ func TestGetClientExpandedTargetUsesDatabaseSubStoreSettings(t *testing.T) {
 	}
 	if recorder.Body.String() != "database settings converted output" {
 		t.Fatalf("unexpected converted body: %q", recorder.Body.String())
+	}
+}
+
+func TestReadableClashYAMLPreservesScriptText(t *testing.T) {
+	// 脚本可返回编码器不会生成的转义、锚点及注释；只替换真正的非 BMP 可打印字符。
+	const raw = `# "\U0001F1EF"
+name: &jp # "\U0001F1EF"
+  "[demo]\U0001F1EF\U0001F1F5"
+labels: ["東京", *jp, "\U0001F680"]
+pattern: "\\bJP\\b\\U0001F1EF"
+quotes: "\U00000022\U0000005C\U000E0061"
+port-as-text: "443"
+note: |
+  "\U0001F1EF"
+`
+	want := strings.NewReplacer(`[demo]\U0001F1EF\U0001F1F5`, "[demo]🇯🇵", `\U0001F680`, "🚀").Replace(raw)
+	if got := readableClashYAML([]byte(raw)); got != want {
+		t.Fatalf("unexpected formatted YAML:\n%s", got)
+	}
+	for _, sep := range []string{"\r", "\r\n", "\n", "\u0085", "\u2028", "\u2029"} {
+		comment := "\ufeff# 示例" + sep + "# note\n"
+		in := comment + `name: "\U0001F1EF\U0001F1F5"` + "\n"
+		if got := readableClashYAML([]byte(in)); got != comment+"name: \"🇯🇵\"\n" {
+			t.Errorf("line break %q: got %q", sep, got)
+		}
+	}
+}
+
+// 旧脚本按编码后的原文匹配；只有原生订阅响应应当显示国旗。
+func TestGetClientFormatsFlagsAfterScriptsOnlyForNativeClash(t *testing.T) {
+	setupClientsAPITestDB(t)
+	path := writeTestClashTemplate(t)
+	if err := os.WriteFile(path, []byte("mode: rule\n"+testClashTemplate), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	createClientSubscriptionFixture(t, path, "", "flag-sub", "flag-token", "🇯🇵 Tokyo")
+	sub := models.Subcription{Name: "flag-sub"}
+	if err := sub.Find(); err != nil {
+		t.Fatal(err)
+	}
+	script := models.Script{Name: "match-escaped-flag", Content: `function subMod(text) {
+		return text.includes("\\U0001F1EF\\U0001F1F5") ? text.replace("mode: rule", "mode: global") : text;
+	}`}
+	if err := script.Add(); err != nil {
+		t.Fatal(err)
+	}
+	if err := sub.AddScripts([]int{script.ID}); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, client := range []string{"clash", "mihomo"} {
+		rec := performClientRequest(t, http.MethodGet, "/c/?token=flag-token&client="+client)
+		body := rec.Body.String()
+		if rec.Code != http.StatusOK || !strings.Contains(body, "mode: global") || !strings.Contains(body, "🇯🇵 Tokyo") {
+			t.Errorf("%s: expected script change and readable flag, got %s", client, body)
+		}
+	}
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct{ Data string }
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+		}
+		if !strings.Contains(req.Data, "mode: global") || !strings.Contains(req.Data, `\U0001F1EF\U0001F1F5 Tokyo`) || strings.Contains(req.Data, "🇯🇵") {
+			t.Errorf("Sub-Store received modified bridge YAML: %s", req.Data)
+		}
+		_, _ = io.WriteString(w, `{"status":"success","data":{"par_res":"converted"}}`)
+	}))
+	defer server.Close()
+	saveSubStoreSettings(t, server.URL, []string{"loon"})
+	if rec := performClientRequest(t, http.MethodGet, "/c/?token=flag-token&client=loon"); rec.Code != http.StatusOK || rec.Body.String() != "converted" {
+		t.Fatalf("unexpected converted response: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// Compare the original encoder with the full native output path on the same nodes.
+func BenchmarkClashYAML1000(b *testing.B) {
+	path := filepath.Join(b.TempDir(), "benchmark-clash.yaml")
+	if err := os.WriteFile(path, []byte(testClashTemplate), 0o600); err != nil {
+		b.Fatal(err)
+	}
+	cfg := protocol.OutputConfig{Clash: path}
+	for _, tc := range []struct{ label, prefix string }{{"ASCII", "Tokyo"}, {"Flags", "🇯🇵 Tokyo"}} {
+		urls := make([]protocol.Urls, 1000)
+		for i := range urls {
+			ss := protocol.Ss{Name: fmt.Sprintf("%s-%d", tc.prefix, i), Server: "example.org", Port: 8388,
+				Param: protocol.Param{Cipher: "aes-128-gcm", Password: "example"}}
+			urls[i].Url = protocol.EncodeSSURL(ss)
+		}
+		encode := func(b *testing.B) []byte {
+			body, err := protocol.EncodeClash(urls, cfg)
+			if err != nil {
+				b.Fatal(err)
+			}
+			return body
+		}
+		body := encode(b)
+		b.Run(tc.label+"/Encode", func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				encode(b)
+			}
+		})
+		b.Run(tc.label+"/EncodeAndFormat", func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				readableClashYAML(encode(b))
+			}
+		})
+		b.Run(tc.label+"/FormatOnly", func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				readableClashYAML(body)
+			}
+		})
 	}
 }
 
@@ -1714,5 +1937,109 @@ func TestGetClientConcurrentSurgeRequestsKeepSubscriptionScoped(t *testing.T) {
 	}
 	if callCount != 2 {
 		t.Fatalf("expected two hook invocations, got %d", callCount)
+	}
+}
+
+func TestRenderPreparedV2rayPreservesRealityExtensions(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	const link = "vless://12345678-1234-1234-1234-123456789abc@example.com:443?security=reality&pbk=test-key&sid=0123&spx=%2Fcrawl%3Fx%3D1%26y%3D2&pqv=verify_-key#original"
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/c?client=v2ray", nil)
+	prepared := preparedClientResponse{
+		ClientType: "v2ray", Mode: clientResponseNormal, SubName: "reality",
+		Subscription: models.Subcription{Name: "reality", Nodes: []models.Node{{Name: "renamed", LinkName: "renamed", Link: link, Protocol: "vless"}}},
+	}
+	renderPreparedLinkSubscription(c, prepared)
+	decoded := strings.TrimSpace(utils.Base64Decode(recorder.Body.String()))
+	node, err := protocol.DecodeVLESSURL(decoded)
+	if err != nil {
+		t.Fatalf("invalid v2ray output: %v", err)
+	}
+	if node.Query.SpiderX != "/crawl?x=1&y=2" || node.Query.Mldsa65Verify != "verify_-key" {
+		t.Fatalf("v2ray lost REALITY extensions: %+v", node.Query)
+	}
+}
+
+func TestBuildPreparedMihomoYAMLPreservesRealityExtensions(t *testing.T) {
+	setupClientsAPITestDB(t)
+	templatePath := writeTestClashTemplate(t)
+	config, err := json.Marshal(map[string]string{"clash": filepath.ToSlash(templatePath)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, client := range []string{"clash", "mihomo"} {
+		t.Run(client, func(t *testing.T) {
+			gin.SetMode(gin.TestMode)
+			recorder := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(recorder)
+			c.Request = httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/c?client="+client, nil)
+			nodes := []models.Node{}
+			for i, scheme := range []string{"vless", "trojan"} {
+				user := "password"
+				if scheme == "vless" {
+					user = "12345678-1234-1234-1234-123456789abc"
+				}
+				link := scheme + "://" + user + "@example.com:443?security=reality&pbk=test-key&sid=0123&spx=%2Fcrawl%3Fx%3D1%26y%3D2&pqv=verify_-key"
+				nodes = append(nodes, models.Node{ID: i + 1, Name: scheme, LinkName: scheme, Link: link, Protocol: scheme})
+			}
+			prepared := preparedClientResponse{ClientType: client, Mode: clientResponseNormal, SubName: "reality", Subscription: models.Subcription{Name: "reality", Config: string(config), Nodes: nodes}}
+			bridge, _, ok := buildPreparedMihomoYAML(c, prepared)
+			if !ok {
+				t.Fatal("failed to render Clash YAML")
+			}
+			var output struct {
+				Proxies []protocol.Proxy `yaml:"proxies"`
+			}
+			if err := yaml.Unmarshal(bridge.Body, &output); err != nil {
+				t.Fatal(err)
+			}
+			if len(output.Proxies) != 2 {
+				t.Fatalf("extensions caused nodes to disappear: %s", bridge.Body)
+			}
+			for _, proxy := range output.Proxies {
+				if proxy.Reality_opts["spider-x"] != "/crawl?x=1&y=2" || proxy.Reality_opts["mldsa65-verify"] != "verify_-key" {
+					t.Fatalf("%s lost extensions: %+v", proxy.Type, proxy.Reality_opts)
+				}
+			}
+			// The same stored nodes must remain usable by the v2ray subscription renderer.
+			v2rec := httptest.NewRecorder()
+			v2c, _ := gin.CreateTestContext(v2rec)
+			v2c.Request = httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/c?client=v2ray", nil)
+			prepared.ClientType = "v2ray"
+			renderPreparedLinkSubscription(v2c, prepared)
+			links := strings.Split(strings.TrimSpace(utils.Base64Decode(v2rec.Body.String())), "\n")
+			if len(links) != 2 {
+				t.Fatalf("v2ray output count = %d", len(links))
+			}
+			for _, link := range links {
+				parsed, err := protocol.ParseNodeLink(link)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if parsed.Fields["Query.SpiderX"] != "/crawl?x=1&y=2" || parsed.Fields["Query.Mldsa65Verify"] != "verify_-key" {
+					t.Fatalf("v2ray lost fields: %+v", parsed.Fields)
+				}
+			}
+		})
+	}
+}
+
+func TestResolveSubscriptionClientUserAgent(t *testing.T) {
+	for _, tc := range []struct{ ua, query, want string }{
+		{"mihomo/1.19", "", "mihomo"},
+		{"MiHoMo/1.19", "", "mihomo"},
+		{"ClashMeta/1.19", "", "clash"},
+		{"Surge/5", "", "surge"},
+		{"mihomo/1.19", "?client=v2ray", "v2ray"},
+		{"mihomo/1.19", "?client=uri", "uri"},
+		{"unknown", "", "uri"},
+	} {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/c/"+tc.query, nil)
+		c.Request.Header.Set("User-Agent", tc.ua)
+		if got := resolveSubscriptionClient(c); got != tc.want {
+			t.Errorf("%s %s: got %q, want %q", tc.ua, tc.query, got, tc.want)
+		}
 	}
 }

@@ -54,6 +54,7 @@ import { getNodeGroups, getNodeIds, getNodes, getProtocolUIMeta } from 'api/node
 import ProfileSelectDialog from 'views/nodes/component/ProfileSelectDialog';
 import useResolvedColorScheme from 'hooks/useResolvedColorScheme';
 import { getRegisteredProtocolNames } from 'utils/protocolPresentation';
+import { copyText } from 'utils/clipboard';
 
 // local components
 import {
@@ -67,7 +68,7 @@ import {
 
 // utils
 import { withAlpha } from 'utils/colorUtils';
-import { validateCronExpression } from './utils';
+import { parseAirportPriority, validateCronExpression } from './utils';
 
 // ==============================|| 机场管理 ||============================== //
 
@@ -136,6 +137,7 @@ const normalizeRequestHeadersForSubmit = (requestHeaders, t) => {
 const createAirportFormState = (overrides = {}) => ({
   id: 0,
   name: '',
+  priority: '0',
   url: '',
   cronExpr: '0 */12 * * *',
   enabled: true,
@@ -267,6 +269,14 @@ export default function AirportList() {
   const showMessage = useCallback((message, severity = 'success') => {
     setSnackbar({ open: true, message, severity });
   }, []);
+
+  const handleCopyUrl = async (airport) => {
+    if (await copyText(airport.url)) {
+      showMessage(t('airports.list.messages.copiedSubscriptionUrl', { name: airport.name }));
+    } else {
+      showMessage(t('common.copyFailedManual'), 'error');
+    }
+  };
 
   // 构建机场查询参数
   const buildAirportQueryParams = useCallback(
@@ -517,6 +527,7 @@ export default function AirportList() {
     const editForm = createAirportFormState({
       id: airport.id,
       name: airport.name,
+      priority: String(airport.priority ?? 0),
       url: airport.url,
       cronExpr: airport.cronExpr,
       enabled: airport.enabled,
@@ -741,6 +752,11 @@ export default function AirportList() {
       showMessage(t('airports.page.messages.nameRequired'), 'warning');
       return;
     }
+    const priority = parseAirportPriority(airportForm.priority);
+    if (priority === null) {
+      showMessage(t('airports.page.messages.priorityInvalid'), 'warning');
+      return;
+    }
     if (!airportForm.url.trim()) {
       showMessage(t('airports.page.messages.urlRequired'), 'warning');
       return;
@@ -772,6 +788,7 @@ export default function AirportList() {
     try {
       const normalizedAirportForm = {
         ...airportForm,
+        priority,
         requestHeaders
       };
 
@@ -1214,6 +1231,7 @@ export default function AirportList() {
           onOpenNodes={handleOpenNodeManagement}
           onQuickCheck={handleQuickCheck}
           onRefreshUsage={handleRefreshUsage}
+          onCopyUrl={handleCopyUrl}
           nodeCheckProfiles={nodeCheckProfiles}
         />
       ) : viewMode === 'list' ? (
@@ -1227,6 +1245,7 @@ export default function AirportList() {
           onOpenNodes={handleOpenNodeManagement}
           onQuickCheck={handleQuickCheck}
           onRefreshUsage={handleRefreshUsage}
+          onCopyUrl={handleCopyUrl}
           nodeCheckProfiles={nodeCheckProfiles}
         />
       ) : (
@@ -1240,6 +1259,7 @@ export default function AirportList() {
           onOpenNodes={handleOpenNodeManagement}
           onQuickCheck={handleQuickCheck}
           onRefreshUsage={handleRefreshUsage}
+          onCopyUrl={handleCopyUrl}
           nodeCheckProfiles={nodeCheckProfiles}
         />
       )}

@@ -35,6 +35,7 @@ const defaultStatus = {
   path: '',
   version: '',
   running: false,
+  retrying: false,
   enabled: false,
   hasToken: false,
   maskedToken: '',
@@ -43,17 +44,21 @@ const defaultStatus = {
   commandLabel: 'cloudflared tunnel --no-autoupdate run'
 };
 
-const cloudflareTunnelDocsUrl = 'https://github.com/Chunlion/sublinkPro/blob/custom/docs/features/cloudflare-tunnel.md';
-const cloudflaredInstallDocsUrl = `${cloudflareTunnelDocsUrl}#安装-cloudflared`;
-const cloudflareTunnelTokenDocsUrl = `${cloudflareTunnelDocsUrl}#第二步复制-tunnel-token`;
-
 export default function CloudflareTunnelSettings({ showMessage }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isChinese = (i18n.resolvedLanguage || i18n.language) === 'zh-CN';
+  const cloudflaredInstallDocsUrl = isChinese
+    ? 'https://github.com/ZeroDeng01/sublinkPro/blob/main/docs/user/features/cloudflare-tunnel.zh-CN.md#安装-cloudflared'
+    : 'https://github.com/ZeroDeng01/sublinkPro/blob/main/docs/user/features/cloudflare-tunnel.md#install-cloudflared';
+  const cloudflareTunnelTokenDocsUrl = isChinese
+    ? 'https://github.com/ZeroDeng01/sublinkPro/blob/main/docs/user/features/cloudflare-tunnel.zh-CN.md#第二步复制-tunnel-token'
+    : 'https://github.com/ZeroDeng01/sublinkPro/blob/main/docs/user/features/cloudflare-tunnel.md#step-2-copy-the-tunnel-token';
   const [status, setStatus] = useState(defaultStatus);
   const [token, setToken] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [action, setAction] = useState('');
+  const active = status.running || status.retrying;
 
   const fetchStatus = useCallback(
     async ({ silent = false } = {}) => {
@@ -79,12 +84,12 @@ export default function CloudflareTunnelSettings({ showMessage }) {
   }, [fetchStatus]);
 
   useEffect(() => {
-    if (!status.running) {
+    if (!active) {
       return undefined;
     }
     const timer = window.setInterval(() => fetchStatus({ silent: true }), 4000);
     return () => window.clearInterval(timer);
-  }, [fetchStatus, status.running]);
+  }, [fetchStatus, active]);
 
   const runAction = async (name, handler) => {
     setAction(name);
@@ -115,7 +120,15 @@ export default function CloudflareTunnelSettings({ showMessage }) {
   const handleStart = async (event) => {
     event?.preventDefault();
     try {
-      await runAction('start', () => startCloudflared({ token: token.trim() }));
+      await runAction('start', async () => {
+        try {
+          return await startCloudflared({ token: token.trim() });
+        } catch (error) {
+          // A failed start can still schedule a retry. Refresh before re-enabling the controls.
+          await fetchStatus({ silent: true });
+          throw error;
+        }
+      });
       setToken('');
       showMessage(t('settings.cloudflareTunnel.messages.started'));
     } catch (error) {
@@ -154,7 +167,13 @@ export default function CloudflareTunnelSettings({ showMessage }) {
     }
   };
 
-  const canStart = status.installed && !status.running && (status.hasToken || token.trim());
+  const canStart = status.installed && !active && (status.hasToken || token.trim());
+  let processStatus = 'stopped';
+  if (status.retrying) {
+    processStatus = 'retrying';
+  } else if (status.running) {
+    processStatus = 'running';
+  }
 
   return (
     <Card variant="outlined">
@@ -208,9 +227,9 @@ export default function CloudflareTunnelSettings({ showMessage }) {
                   />
                   <Chip
                     size="small"
-                    color={status.running ? 'success' : 'default'}
-                    variant="outlined"
-                    label={status.running ? t('settings.cloudflareTunnel.status.running') : t('settings.cloudflareTunnel.status.stopped')}
+                    color={status.retrying ? 'warning' : status.running ? 'success' : 'default'}
+                    variant={status.retrying ? 'filled' : 'outlined'}
+                    label={t(`settings.cloudflareTunnel.status.${processStatus}`)}
                   />
                   <Chip
                     size="small"
@@ -255,7 +274,7 @@ export default function CloudflareTunnelSettings({ showMessage }) {
                 control={
                   <Switch
                     checked={status.enabled}
-                    disabled={status.running}
+                    disabled={active}
                     onChange={(e) => setStatus((prev) => ({ ...prev, enabled: e.target.checked }))}
                   />
                 }
@@ -282,7 +301,7 @@ export default function CloudflareTunnelSettings({ showMessage }) {
                     {t('settings.cloudflareTunnel.alerts.sentenceEnd')}
                   </span>
                 }
-                disabled={status.running}
+                disabled={active}
                 slotProps={{
                   input: {
                     startAdornment: (
@@ -323,7 +342,7 @@ export default function CloudflareTunnelSettings({ showMessage }) {
                 type="button"
                 variant="outlined"
                 onClick={handleSave}
-                disabled={saving || Boolean(action) || status.running}
+                disabled={saving || Boolean(action) || active}
                 startIcon={<SaveIcon />}
               >
                 {saving ? t('settings.cloudflareTunnel.actions.saving') : t('settings.cloudflareTunnel.actions.save')}
@@ -342,7 +361,7 @@ export default function CloudflareTunnelSettings({ showMessage }) {
                 type="button"
                 variant="outlined"
                 onClick={handleStop}
-                disabled={!status.running || Boolean(action)}
+                disabled={!active || Boolean(action)}
                 startIcon={<StopCircleIcon />}
               >
                 {action === 'stop' ? t('settings.cloudflareTunnel.actions.stopping') : t('settings.cloudflareTunnel.actions.stop')}
@@ -352,7 +371,7 @@ export default function CloudflareTunnelSettings({ showMessage }) {
                 type="button"
                 variant="text"
                 onClick={handleRemoveToken}
-                disabled={!status.hasToken || status.running || Boolean(action)}
+                disabled={!status.hasToken || active || Boolean(action)}
                 startIcon={<DeleteOutlineIcon />}
               >
                 {t('settings.cloudflareTunnel.actions.removeToken')}

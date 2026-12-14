@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import Autocomplete from '@mui/material/Autocomplete';
@@ -28,8 +28,9 @@ function mergeNodes(current, incoming) {
   return Array.from(merged.values());
 }
 
-export default function SpecificNodeSelector({ value, onChange, disabled = false, error = false }) {
+export default function SpecificNodeSelector({ inputId, value, onChange, disabled = false, error = false }) {
   const { t } = useTranslation();
+  const groupLabelId = useId();
   const [nodes, setNodes] = useState([]);
   const [groups, setGroups] = useState([]);
   const [group, setGroup] = useState('');
@@ -40,6 +41,7 @@ export default function SpecificNodeSelector({ value, onChange, disabled = false
   const [loadedCount, setLoadedCount] = useState(0);
   const requestRef = useRef(0);
   const loadingRef = useRef(false);
+  const attemptedNodeIDRef = useRef(0);
 
   const selectedNode = useMemo(() => nodes.find((node) => Number(node.ID) === Number(value)) || null, [nodes, value]);
   const hasMore = loadedCount < total;
@@ -60,16 +62,35 @@ export default function SpecificNodeSelector({ value, onChange, disabled = false
 
   useEffect(() => {
     const nodeID = Number(value);
-    if (!nodeID || nodes.some((node) => Number(node.ID) === nodeID)) return;
+    if (!nodeID) {
+      attemptedNodeIDRef.current = 0;
+      return;
+    }
+    if (nodes.some((node) => Number(node.ID) === nodeID)) {
+      attemptedNodeIDRef.current = nodeID;
+      return;
+    }
+    if (attemptedNodeIDRef.current === nodeID) return;
 
     let active = true;
+    let settled = false;
+    attemptedNodeIDRef.current = nodeID;
     getNodeSelectorByIds({ 'ids[]': [nodeID] })
       .then((response) => {
-        if (active) setNodes((current) => mergeNodes(current, response.data || []));
+        settled = true;
+        const incoming = response.data || [];
+        if (active && incoming.length > 0) {
+          setNodes((current) => mergeNodes(current, incoming));
+        }
       })
-      .catch(() => {});
+      .catch(() => {
+        settled = true;
+      });
     return () => {
       active = false;
+      if (!settled && attemptedNodeIDRef.current === nodeID) {
+        attemptedNodeIDRef.current = 0;
+      }
     };
   }, [nodes, value]);
 
@@ -126,8 +147,9 @@ export default function SpecificNodeSelector({ value, onChange, disabled = false
   return (
     <Stack spacing={1.25}>
       <FormControl fullWidth>
-        <InputLabel>{t('settings.socks5.form.nodeGroup')}</InputLabel>
+        <InputLabel id={groupLabelId}>{t('settings.socks5.form.nodeGroup')}</InputLabel>
         <Select
+          labelId={groupLabelId}
           label={t('settings.socks5.form.nodeGroup')}
           value={group}
           onChange={(event) => setGroup(event.target.value)}
@@ -142,6 +164,7 @@ export default function SpecificNodeSelector({ value, onChange, disabled = false
         </Select>
       </FormControl>
       <Autocomplete
+        id={inputId}
         fullWidth
         options={nodes}
         value={selectedNode}

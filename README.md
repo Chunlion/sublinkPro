@@ -1,5 +1,8 @@
 <div align="center">
-  <img src="webs/src/assets/images/logo.svg" width="280px" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="webs/src/assets/images/logo-dark.svg" />
+    <img src="webs/src/assets/images/logo.svg" alt="SublinkPro" width="280" />
+  </picture>
   
   **✨ Powerful proxy subscription management and conversion ✨**
 
@@ -53,23 +56,23 @@ English | [简体中文](README.zh-CN.md)
 
 | Feature | Description | Details |
 |:---|:---|:---:|
-| 🧭 **Detection center** | Reusable detection plans and automatic jobs with schedules, airport-update triggers and selected node scopes | [📖](docs/features/unlock-check.md#detection-center) |
-| 🏷️ **Smart tag system** | Automatic rule based tagging, no code filtering, IP quality conditions | [📖](docs/features/tags.md) |
-| ⚡ **Professional speed test system** | Two stage tests, smart latency measurement, IP quality and unlock checks | [📖](docs/features/speedtest.md) |
-| 🔗 **Chain proxy** | Native Dialer-Proxy support, visual configuration, IP quality based node selection | [📖](docs/features/chain-proxy.md) |
-| 🤖 **AI template editing** | Generate operation based previews from natural language, review read-only diffs, accept into the editor, then save normally | [📖](docs/features/template-ai.md) |
-| ✈️ **Airport management** | Multi format import, scheduled updates, traffic monitoring, one click full refresh, per-node Mihomo REALITY MLKEM settings | [📖](docs/features/airport.md) |
-| 🗂️ **Group ordering** | Drag nodes or airports within a group to control subscription output order | [📖](docs/features/subscription-share.md#node-selection-sources) |
-| 📋 **Subscription sharing** | Multiple links, expiration policies, access statistics | [📖](docs/features/subscription-share.md) |
-| 🌐 **Host management** | Domain mappings, DNS configuration, CDN preferred IPs | [📖](docs/features/host.md) |
-| ☁️ **Cloudflare Tunnel** | Expose the admin UI without a public IP, with cloudflared managed from the page | [📖](docs/features/cloudflare-tunnel.md) |
-| 💾 **WebDAV backup** | Encrypt WebDAV credentials, upload system backups on demand or by cron, list remote ZIP files, and restore from the page | [📖](docs/features/backup.md) |
-| 🔌 **SOCKS5 gateway** | TCP CONNECT gateway with independent accounts, multiple listeners, routing profiles, health-aware node selection and live monitoring | [📖](docs/features/socks5.md) |
-| 🤖 **Telegram Bot** | Remote speed tests, subscription management, system monitoring | [📖](docs/features/telegram-bot.md) |
-| 📜 **Script system** | Node filtering, content post processing, chained scripts | [📖](docs/script_support.md) |
-| 🔔 **Webhooks** | Supports PushDeer, Bark, DingTalk, ServerChan, and other notification platforms | [📖](docs/configuration.md) |
-| 🔐 **Security features** | Token authorization, API Key, IP allow and block lists, access logs | [📖](docs/configuration.md) |
-| 🦾 **AI agent skill** | Drive the whole system in natural language via the REST API — add nodes, build and share subscriptions, manage airports and templates. Portable `SKILL.md` format, works with any compatible AI agent | [📖](skill-sublinkpro/README.md) |
+| 🧭 **Detection center** | Reusable detection plans and automatic jobs with schedules, airport-update triggers and selected node scopes | [📖](docs/user/features/unlock-check.md#detection-center) |
+| 🏷️ **Smart tag system** | Automatic rule based tagging, no code filtering, IP quality conditions | [📖](docs/user/features/tags.md) |
+| ⚡ **Professional speed test system** | Two stage tests, smart latency measurement, IP quality and unlock checks | [📖](docs/user/features/speedtest.md) |
+| 🔗 **Chain proxy** | Native Dialer-Proxy support, visual configuration, IP quality based node selection | [📖](docs/user/features/chain-proxy.md) |
+| 🤖 **AI template editing** | Generate operation based previews from natural language, review read-only diffs, accept into the editor, then save normally | [📖](docs/user/features/template-ai.md) |
+| ✈️ **Airport management** | Multi format import, scheduled updates, traffic monitoring, node test summaries, one click full refresh | [📖](docs/user/features/airport.md) |
+| 🗂️ **Group ordering** | Drag airport priority within a group to control node order in subscription output | [📖](docs/user/features/subscription-share.md#order-airports-within-a-group) |
+| 📋 **Subscription sharing** | Automatic Mihomo detection, multiple links, expiration policies, access statistics, share link device limits | [📖](docs/user/features/subscription-share.md) |
+| 🌐 **Host management** | Domain mappings, DNS configuration, CDN preferred IPs | [📖](docs/user/features/host.md) |
+| ☁️ **Cloudflare Tunnel** | Expose the admin UI without a public IP, with cloudflared managed from the page | [📖](docs/user/features/cloudflare-tunnel.md) |
+| 💾 **System backup** | Download current backups, retain local ZIPs, and schedule WebDAV or S3-compatible storage backups | [📖](docs/user/features/backup.md) |
+| 🔌 **Proxy gateway** | SOCKS5/HTTP/Mixed listeners with independent accounts, username-selected routing policies, sticky sessions, health-aware node selection, and live statistics | [📖](docs/user/features/proxy-gateway.md) |
+| 🤖 **Telegram Bot** | Remote speed tests, subscription management, system monitoring | [📖](docs/user/features/telegram-bot.md) |
+| 📜 **Script system** | Node filtering, content post processing, chained scripts | [📖](docs/user/features/script-support.md) |
+| 🔔 **Webhooks** | Supports PushDeer, Bark, DingTalk, ServerChan, and other notification platforms | [📖](docs/user/configuration.md) |
+| 🔐 **Security features** | Token authorization, API Key, IP allow and block lists, access logs | [📖](docs/user/configuration.md) |
+| 🦾 **AI agent skill** | Drive the whole system in natural language via the REST API — add nodes, build and share subscriptions, manage airports and templates. Portable `SKILL.md` format, works with any compatible AI agent | [📖](skills/sublinkpro/README.md) |
 
 ---
 
@@ -83,6 +86,7 @@ English | [简体中文](README.zh-CN.md)
 > - `./db`: database, configuration files, GeoIP, and other local data
 > - `./template`: template files
 > - `./logs`: runtime logs
+> - `./backups`: server-local system backup ZIPs
 
 Create `docker-compose.yml`:
 
@@ -97,27 +101,28 @@ services:
       - "./db:/app/db"
       - "./template:/app/template"
       - "./logs:/app/logs"
+      - "./backups:/app/backups"
     restart: unless-stopped
 ```
 
 Start the service:
 
 ```bash
-docker-compose up -d
+docker compose up -d
 ```
 
 Open `http://localhost:8000` and sign in with `admin` / `123456`.
 
-SQLite is used by default. To switch to MySQL or PostgreSQL, set the database connection through `SUBLINK_DSN`, `dsn:` in the config file, or the `--dsn` command line flag. See [⚙️ Configuration](docs/configuration.md) for examples.
+SQLite is used by default. To switch to MySQL or PostgreSQL, set the database connection through `SUBLINK_DSN`, `dsn:` in the config file, or the `--dsn` command line flag. See [⚙️ Configuration](docs/user/configuration.md) for examples.
 
 > [!NOTE]
 > Even when `SUBLINK_WEB_BASE_PATH` is configured to hide the admin UI entry, API paths (`/api/*`) and subscription or share paths (`/c/*`) stay at the root path. This is a project specific frontend and backend integration rule.
 
 > [!TIP]
-> For more install methods, including Docker, custom image updates, and uninstall, see the [📦 Installation Guide](docs/installation.md).
+> Set the image to `zerodeng/sublink-pro:preview` to follow published Preview builds. For fixed tags, one-line installation, and upgrades, see the [📦 Installation Guide](docs/user/installation.md).
 
 > [!TIP]
-> The Docker image includes `cloudflared`. After signing in, open `User Center -> Cloudflare Tunnel`, enter the token, and start it. When auto connect is enabled, the Tunnel connects when the service starts.
+> The Docker image includes `cloudflared`. After signing in, open `User Center -> Cloudflare Tunnel`, enter the token, and start it. With auto-connect enabled, SublinkPro starts the tunnel with the service and retries if the connector exits unexpectedly.
 
 ### Migrate from SQLite to MySQL / PostgreSQL
 
@@ -143,36 +148,11 @@ If your earlier instance used SQLite and you now want to migrate to MySQL or Pos
 
 ## 📖 Documentation
 
-### 🔧 Installation and Configuration
+[Full documentation index](docs/README.md)
 
-| Document | Description |
-|:---|:---|
-| [📦 Installation](docs/installation.md) | Docker, custom image updates, uninstall, Watchtower automatic updates |
-| [⚙️ Configuration](docs/configuration.md) | Environment variables, command line flags, CAPTCHA configuration |
-
-### ✨ Feature Guides
-
-| Document | Description |
-|:---|:---|
-| [🏷️ Smart tag system](docs/features/tags.md) | Automatic rule based tagging, no code filtering, IP quality rules |
-| [⚡ Speed test system](docs/features/speedtest.md) | Test design, IP quality checks, unlock checks, parameter tuning |
-| [🌍 Unlock checks](docs/features/unlock-check.md) | Streaming and AI availability checks, Provider architecture, extensions |
-| [🔗 Chain proxy](docs/features/chain-proxy.md) | Dialer-Proxy, condition based node selection, configuration flow |
-| [🤖 AI template editing](docs/features/template-ai.md) | Operation based previews, read-only diff review, accept into editor, normal save |
-| [✈️ Airport management](docs/features/airport.md) | Subscription import, scheduled updates, traffic monitoring |
-| [📋 Subscription sharing](docs/features/subscription-share.md) | Multiple links, expiration policies, access statistics |
-| [🌐 Host management](docs/features/host.md) | Domain mappings, DNS configuration, speed test persistence |
-| [☁️ Cloudflare Tunnel](docs/features/cloudflare-tunnel.md) | Create a Tunnel, get a token, configure public access |
-| [🤖 Telegram Bot](docs/features/telegram-bot.md) | Command list and setup guide |
-| [📜 Script support](docs/script_support.md) | Node filtering, content post processing, function reference |
-| [🔐 Multi factor authentication, MFA](docs/features/mfa.md) | TOTP setup, recovery codes, emergency reset flow |
-
-### 👨‍💻 Developers
-
-| Document | Description |
-|:---|:---|
-| [🛠️ Development Guide](docs/development.md) | Project structure, local development, scheduled task development |
-| [🔌 Protocol Extension Guide](docs/development.md#-protocol-extension-guide) | Add a protocol, register capabilities, field metadata, ProtocolDemo example |
+- [User guide](docs/user/README.md) · Install, configure, and use SublinkPro
+- [Developer guide](docs/development/README.md) · Run locally, test changes, and contribute
+- [Coding agent guide](docs/agents/README.md) · Find implementation boundaries, rules, and skills
 
 ---
 
@@ -185,17 +165,22 @@ in credentials; URI components are decoded once, including when links are re-exp
 
 | Client | Supported protocols |
 |:---|:---|
-| **v2ray** | base64 common format, without Clash/mihomo specific protocols such as Mieru, Snell, and OpenVPN |
-| **clash / mihomo** | ss, ssr, trojan, vmess, vless, hy, hy2, tuic, AnyTLS, Socks5, HTTP, HTTPS, Mieru, Snell, OpenVPN |
-| **surge** | ss, trojan, vmess, hy2, tuic, AnyTLS, Snell |
+| **v2ray** | base64 common format, without Clash/mihomo specific protocols such as Mieru, Snell, OpenVPN, and Sudoku |
+| **URI** | Plain-text list of stored node links, one per line, built into SublinkPro |
+| **clash / mihomo** | ss, ssr, trojan, vmess, vless, hy, hy2, tuic, AnyTLS, Socks5, HTTP, HTTPS, Mieru, Snell, OpenVPN, Sudoku, [MASQUE](docs/user/features/subscription-share.md#masque-support) |
+| **surge** | ss, trojan, vmess, VLESS, hy2, tuic, AnyTLS, Snell |
+
+> VLESS and Trojan REALITY `spx` / `pqv` parameters are preserved through share links, field editing and Clash YAML import/export (`spider-x` / `mldsa65-verify`). Xray clients use the existing `v2ray` output. Execution requires a compatible core; Surge skips settings it cannot represent. See [REALITY compatibility](docs/user/features/subscription-share.md#vless-reality-compatibility).
 
 Hysteria2 port hopping accepts both `hy2://password@server:24443-24543,25000` and `hy2://password@server:24443?mport=24443-24543,25000`; Clash/mihomo and Surge exports preserve the hopping ports.
 
 > [!NOTE]
-> Mieru currently supports Clash/mihomo YAML import and export only. Official Mieru has `mieru://` and `mierus://` share links, but does not define a general URL schema suitable for field by field editing. For raw editing and Clash/mihomo import write back, SublinkPro uses an internal editable form: `mieru://username:password@server:port?...#name`, with port ranges written as `portRange=2090-2099`. v2ray and Surge don't support Mieru in SublinkPro. Subscription output skips that protocol instead of converting it to a downgraded form.
+> Mieru nodes can be imported from official standard (`mieru://`) and simple (`mierus://`) share links or Clash/mihomo YAML. Clash/mihomo subscriptions include Mieru nodes. See [Mieru compatibility](docs/user/features/subscription-share.md#mieru-output-notes).
+
+> Sudoku nodes can be imported from official `sudoku://` short links and Clash/mihomo YAML. Use a Mihomo-based client for exported Sudoku nodes. See [Sudoku support](docs/user/features/subscription-share.md#sudoku-support).
 
 > [!NOTE]
-> Snell supports Clash/mihomo and Surge output only. Snell has no official share link schema, so SublinkPro uses an internal editable form for raw editing and Clash/mihomo/Surge import write back: `snell://server:port?psk=xxx&version=3&obfs=http&obfs-host=xxx#name`. v2ray does not support Snell in SublinkPro; subscription output skips it instead of converting it to a downgraded form.
+> Snell has native Clash/mihomo and Surge configuration output. SublinkPro uses its own editable link form for Snell, `snell://server:port?psk=xxx&version=3&obfs=http&obfs-host=xxx#name`, which appears in the URI output. The v2ray output skips Snell.
 
 > [!NOTE]
 > OpenVPN supports importing and exporting Mihomo/Clash `proxies:` YAML entries. SublinkPro stores them in an internal round-trip form, `openvpn://server:port?...#name`; this is not an official OpenVPN share-link standard and does not add direct `.ovpn` file import. Certificate and private-key material is URL-encoded, not encrypted, in the stored node link, so protect database access and do not share the internal link.
@@ -239,6 +224,8 @@ If this project helps you, you are welcome to:
 - 🐛 Open an [Issue](https://github.com/Chunlion/sublinkPro/issues) for bugs or suggestions
 - 🔧 Submit a Pull Request
 - 📖 Improve the docs and tutorials
+
+See the [contribution guide](CONTRIBUTING.md), [security policy](SECURITY.md), and [MIT license](LICENSE).
 
 ### 🌟 Recommended services
 

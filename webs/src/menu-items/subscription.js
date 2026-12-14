@@ -58,6 +58,15 @@ const subscription = {
       breadcrumbs: true
     },
     {
+      id: 'rule-providers',
+      title: 'Rule Providers',
+      titleKey: 'navigation.items.ruleProviders',
+      type: 'item',
+      url: '/subscription/rule-providers',
+      icon: IconListCheck,
+      breadcrumbs: true
+    },
+    {
       id: 'templates',
       title: 'Templates',
       titleKey: 'navigation.items.templates',
@@ -163,11 +172,11 @@ const system = {
       breadcrumbs: true
     },
     {
-      id: 'socks5-gateway',
-      title: 'SOCKS5 Gateway',
+      id: 'proxy-gateway',
+      title: 'Proxy Gateway',
       titleKey: 'navigation.items.socks5',
       type: 'item',
-      url: '/system/socks5',
+      url: '/system/proxy-gateway',
       icon: IconNetwork,
       breadcrumbs: true,
       adminOnly: true

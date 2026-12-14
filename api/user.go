@@ -3,7 +3,6 @@ package api
 import (
 	"encoding/json"
 	"strings"
-	"sublink/database"
 	"sublink/models"
 	"sublink/services/ai"
 	"sublink/utils"
@@ -55,6 +54,7 @@ func UserMe(c *gin.Context) {
 			"enabled":                user.TOTPEnabled,
 			"pendingEnrollment":      buildMFAStatus(user).PendingEnrollment,
 			"recoveryCodesRemaining": user.CountRecoveryCodes(),
+			"passkeyCount":           models.CountUserPasskeys(user.ID),
 		},
 	})
 }
@@ -213,13 +213,7 @@ func UserUpdateProfile(c *gin.Context) {
 		return
 	}
 
-	// 使用 map 更新字段，避免 GORM 忽略零值
-	updates := map[string]any{
-		"username": req.Username,
-		"nickname": req.Nickname,
-	}
-
-	if err := database.DB.Where("username = ?", user.Username).Model(&models.User{}).Updates(updates).Error; err != nil {
+	if err := user.UpdateProfile(req.Username, req.Nickname); err != nil {
 		utils.Error("个人资料更新失败: %v", err)
 		utils.FailWithMsg(c, "个人资料更新失败: "+err.Error())
 		return

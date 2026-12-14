@@ -41,9 +41,11 @@ import Visibility from '@mui/icons-material/Visibility';
 import VisibilityOff from '@mui/icons-material/VisibilityOff';
 
 import { useAuth } from 'contexts/AuthContext';
+import { copyText } from 'utils/clipboard';
 import { changePassword, updateProfile } from 'api/user';
 import { QRCodeSVG } from 'qrcode.react';
 import { confirmTotpSetup, disableTotp, getTotpStatus, regenerateRecoveryCodes, setupTotp } from 'api/auth';
+import PasskeySettingsSection from './PasskeySettingsSection';
 
 export default function ProfileSettings({ showMessage, loading, setLoading }) {
   const { user, logout } = useAuth();
@@ -124,6 +126,7 @@ export default function ProfileSettings({ showMessage, loading, setLoading }) {
         pendingEnrollment: Boolean(data.pendingEnrollment),
         recoveryCodes: data.recoveryCodes || [],
         recoveryCodesRemaining: data.recoveryCodesRemaining ?? 0,
+        passkeyCount: data.passkeyCount ?? 0,
         issuer: data.issuer || '',
         accountName: data.accountName || ''
       });
@@ -137,10 +140,9 @@ export default function ProfileSettings({ showMessage, loading, setLoading }) {
       return;
     }
 
-    try {
-      await navigator.clipboard.writeText(value);
+    if (await copyText(value)) {
       showMessage(t('settings.profilePanel.messages.copied', { label }));
-    } catch {
+    } else {
       showMessage(t('settings.profilePanel.messages.copyFailed', { label }), 'warning');
     }
   };
@@ -404,6 +406,20 @@ export default function ProfileSettings({ showMessage, loading, setLoading }) {
                       color={totpStatus.enabled ? 'success' : 'default'}
                       size="small"
                       variant="outlined"
+                    />
+                    <Chip
+                      label={
+                        totpStatus.passkeyCount > 0
+                          ? t('settings.profilePanel.status.passkeyCount', { count: totpStatus.passkeyCount })
+                          : t('settings.profilePanel.status.passkeyDisabled')
+                      }
+                      size="small"
+                      sx={{
+                        border: '0.5px solid',
+                        borderColor: 'divider',
+                        bgcolor: 'background.paper',
+                        color: totpStatus.passkeyCount > 0 ? 'success.main' : 'text.secondary'
+                      }}
                     />
                   </Stack>
                 </Stack>
@@ -674,6 +690,14 @@ export default function ProfileSettings({ showMessage, loading, setLoading }) {
 
               <Grid item xs={12} xl={7}>
                 <Stack spacing={2.5}>
+                  <PasskeySettingsSection
+                    totpEnabled={totpStatus.enabled}
+                    showMessage={showMessage}
+                    loading={loading}
+                    setLoading={setLoading}
+                    onChanged={fetchTotpStatus}
+                  />
+
                   {!totpStatus.enabled && totpEnrollment.qrCodeData && (
                     <Card variant="outlined">
                       <CardHeader

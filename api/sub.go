@@ -2,6 +2,7 @@ package api
 
 import (
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
 	"sublink/dto"
@@ -147,9 +148,23 @@ func SubGet(c *gin.Context) {
 	utils.OkDetailed(c, "node get", Subs)
 }
 
+func validateSubscriptionNodeNameRule(c *gin.Context, rule string) bool {
+	invalid := models.ValidateNodeNameRule(rule)
+	if invalid == nil {
+		return true
+	}
+	utils.FailWithCodeI18n(c, http.StatusBadRequest, "节点命名规则中的解锁标记配置无效", "subscriptions.rename.serviceMarks.errors."+invalid.Reason,
+		map[string]any{"block": invalid.Block, "provider": invalid.Provider})
+	return false
+}
+
 // 添加节点
 func SubAdd(c *gin.Context) {
 	var sub models.Subcription
+	// Device limits and client restrictions are opt-in; preserve zero values.
+	if !parseSubscriptionDeviceDefaults(c, &sub) {
+		return
+	}
 	name := c.PostForm("name")
 	config := c.PostForm("config")
 	nodeIds := c.PostForm("nodeIds") // 改为接收节点ID列表
@@ -165,6 +180,9 @@ func SubAdd(c *gin.Context) {
 	countryWhitelist := c.PostForm("CountryWhitelist")
 	countryBlacklist := c.PostForm("CountryBlacklist")
 	nodeNameRule := c.PostForm("NodeNameRule")
+	if !validateSubscriptionNodeNameRule(c, nodeNameRule) {
+		return
+	}
 	nodeNamePreprocess := c.PostForm("NodeNamePreprocess")
 	nodeNameWhitelist := c.PostForm("NodeNameWhitelist")
 	nodeNameBlacklist := c.PostForm("NodeNameBlacklist")
@@ -250,6 +268,9 @@ func SubAdd(c *gin.Context) {
 
 	sub.Config = config
 	sub.Name = name
+	if !parseSubscriptionDeviceDefaults(c, &sub) {
+		return
+	}
 	sub.IPWhitelist = ipWhitelist
 	sub.IPBlacklist = ipBlacklist
 	sub.DelayTime = delayTime
@@ -366,6 +387,9 @@ func SubUpdate(c *gin.Context) {
 	countryWhitelist := c.PostForm("CountryWhitelist")
 	countryBlacklist := c.PostForm("CountryBlacklist")
 	nodeNameRule := c.PostForm("NodeNameRule")
+	if !validateSubscriptionNodeNameRule(c, nodeNameRule) {
+		return
+	}
 	nodeNamePreprocess := c.PostForm("NodeNamePreprocess")
 	nodeNameWhitelist := c.PostForm("NodeNameWhitelist")
 	nodeNameBlacklist := c.PostForm("NodeNameBlacklist")
@@ -460,6 +484,9 @@ func SubUpdate(c *gin.Context) {
 				sub.Nodes = append(sub.Nodes, node)
 			}
 		}
+	}
+	if !parseSubscriptionDeviceDefaults(c, &sub) {
+		return
 	}
 	sub.IPWhitelist = ipWhitelist
 	sub.IPBlacklist = ipBlacklist
@@ -672,4 +699,16 @@ func GetNodeFieldsMeta(c *gin.Context) {
 		"fields":          models.GetNodeFieldsMeta(),
 		"conditionFields": models.GetNodeConditionFields(),
 	})
+}
+
+func parseSubscriptionDeviceDefaults(c *gin.Context, sub *models.Subcription) bool {
+	if raw, present := c.GetPostForm("DefaultMaxDevices"); present {
+		value, err := strconv.Atoi(raw)
+		if err != nil || value < 0 || value > 10000 {
+			utils.FailWithMsg(c, "设备上限必须是 0 到 10000 之间的整数")
+			return false
+		}
+		sub.DefaultMaxDevices = value
+	}
+	return true
 }

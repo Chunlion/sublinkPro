@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"sublink/models"
@@ -17,8 +19,11 @@ import (
 	"sublink/utils"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
 const subscriptionNameContextKey = "resolvedSubscriptionName"
@@ -48,6 +53,7 @@ type preparedClientResponse struct {
 	Subscription     models.Subcription
 	SubName          string
 	ShareID          int
+	DeviceLimited    bool
 	FallbackName     string
 	FallbackIdentity fallbackIdentityPolicy
 }
@@ -79,6 +85,8 @@ const syntheticSurgeTemplate = `[General]
 `
 
 var testGetClientAfterResolveSubscriptionNameHook func(*gin.Context)
+
+var subscriptionURIPrefix = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9+.-]*://`)
 
 var (
 	syntheticTemplateOnce sync.Once
@@ -142,6 +150,7 @@ func resolvedSubscriptionNameOrWriteError(c *gin.Context) (string, bool) {
 }
 
 func GetClient(c *gin.Context) {
+	c.Header("Cache-Control", "private, no-store")
 	// 获取协议头
 	token := c.Query("token")
 	if token == "" {
@@ -159,18 +168,34 @@ func GetClient(c *gin.Context) {
 		testGetClientAfterResolveSubscriptionNameHook(c)
 	}
 	c.Set("shareID", prepared.ShareID)
+	if prepared.ShareID > 0 && prepared.Mode == clientResponseNormal {
+		if prepared.DeviceLimited {
+			dispatchDeviceCheckedResponse(c, prepared, strings.ToLower(token))
+		} else {
+			dispatchUnlimitedShareResponse(c, prepared, strings.ToLower(token))
+		}
+		return
+	}
 	dispatchPreparedClientResponse(c, prepared)
 }
 
 func prepareClientResponse(c *gin.Context, clientType, token string) (preparedClientResponse, bool) {
 	share, err := models.GetSubscriptionShareByToken(token)
 	if err != nil {
-		utils.Warn("无效的分享token: %s", token)
+		if !models.IsShareNotFoundError(err) {
+			writeShareAccessError(c, err)
+			return preparedClientResponse{}, false
+		}
+		utils.Warn("无效的分享链接")
 		return buildSyntheticFallbackResponse(clientType, "无效的分享链接"), true
 	}
 
 	if share.IsExpired() {
-		utils.Warn("分享链接已过期: %s", token)
+		utils.Warn("分享链接已过期")
+		if share.MaxDevices > 0 {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"code": "share_unavailable", "msg": "分享已失效或已禁用"})
+			return preparedClientResponse{}, false
+		}
 		var expiredSub models.Subcription
 		expiredSub.ID = share.SubscriptionID
 		if err := expiredSub.Find(); err != nil {
@@ -202,18 +227,25 @@ func prepareClientResponse(c *gin.Context, clientType, token string) (preparedCl
 	}
 
 	// 异步更新访问统计，避免订阅生成热路径等待数据库写入。
+	if err := models.CheckShareDevice(share.ID, token, subscriptionDeviceIdentity(c), false); err != nil {
+		writeShareAccessError(c, err)
+		return preparedClientResponse{}, false
+	}
 	share.RecordAccessAsync()
 	prepared, ok := buildPreparedResponseFromSubscription(sub, clientType, share.ID)
 	if !ok {
 		return preparedClientResponse{}, false
 	}
+	prepared.DeviceLimited = share.MaxDevices > 0
 	return prepared, true
 }
 
 func resolveSubscriptionClient(c *gin.Context) string {
 	clientIndex := strings.ToLower(strings.TrimSpace(c.Query("client")))
 	switch clientIndex {
-	case "clash", "mihomo", "surge", "v2ray", "uri", "v2ray-uri":
+	case "uri":
+		return "uri"
+	case "clash", "mihomo", "surge", "v2ray":
 		return clientIndex
 	}
 	if substore.IsSupportedTarget(clientIndex) {
@@ -224,13 +256,13 @@ func resolveSubscriptionClient(c *gin.Context) string {
 	if userAgent == "" {
 		fmt.Println("User-Agent为空")
 	}
-	for _, client := range []string{"clash", "surge"} {
+	for _, client := range []string{"clash", "mihomo", "surge"} {
 		if strings.Contains(strings.ToLower(userAgent), strings.ToLower(client)) {
 			return client
 		}
 	}
 
-	return "v2ray"
+	return "uri"
 }
 
 func dispatchPreparedClientResponse(c *gin.Context, prepared preparedClientResponse) {
@@ -239,14 +271,14 @@ func dispatchPreparedClientResponse(c *gin.Context, prepared preparedClientRespo
 		renderPreparedClash(c, prepared)
 	case "surge":
 		renderPreparedSurge(c, prepared)
-	case "uri", "v2ray-uri":
-		renderPreparedConvertedClient(c, prepared)
+	case "uri":
+		renderPreparedLinkSubscription(c, prepared)
 	default:
 		if substore.IsSupportedTarget(prepared.ClientType) {
 			renderPreparedConvertedClient(c, prepared)
 			return
 		}
-		renderPreparedV2ray(c, prepared)
+		renderPreparedLinkSubscription(c, prepared)
 	}
 }
 
@@ -344,7 +376,7 @@ func writeSyntheticTemplateFile(pattern, content string) (string, error) {
 func buildPreparedResponseFromSubscription(sub models.Subcription, clientType string, shareID int) (preparedClientResponse, bool) {
 	preparedSub := sub
 	materializeClientType := clientType
-	if substore.IsSupportedTarget(clientType) || clientType == "uri" || clientType == "v2ray-uri" || clientType == "mihomo" {
+	if substore.IsSupportedTarget(clientType) || clientType == "mihomo" {
 		materializeClientType = "clash"
 	}
 	if err := preparedSub.GetSub(materializeClientType); err != nil {
@@ -469,7 +501,7 @@ func prepareRendererResponse(c *gin.Context, prepared preparedClientResponse) (r
 		node.RefreshUsageForSubscriptionNodes(sub.Nodes)
 	}
 	c.Writer.Header().Set("subscription-userinfo", getSubscriptionUsage(sub.Nodes))
-	if prepared.ClientType == "clash" {
+	if prepared.ClientType == "clash" || prepared.ClientType == "uri" {
 		c.Writer.Header().Set("profile-update-interval", strconv.Itoa(resolveSubscriptionUpdateIntervalHours(sub.UpdateInterval)))
 		c.Writer.Header().Set("profile-title", url.QueryEscape(resolved.SubName))
 	}
@@ -533,93 +565,121 @@ func GetV2ray(c *gin.Context) {
 		_, _ = c.Writer.WriteString("读取错误")
 		return
 	}
-	renderPreparedV2ray(c, prepared)
+	renderPreparedLinkSubscription(c, prepared)
 }
 
-func renderPreparedV2ray(c *gin.Context, prepared preparedClientResponse) {
+func renderPreparedLinkSubscription(c *gin.Context, prepared preparedClientResponse) {
 	resolved, shouldWriteBody := prepareRendererResponse(c, prepared)
-	subName := resolved.SubName
-	filename := fmt.Sprintf("%s.txt", subName)
-	encodedFilename := url.QueryEscape(filename)
-	c.Writer.Header().Set("Content-Disposition", "inline; filename*=utf-8''"+encodedFilename)
-	c.Writer.Header().Set("Content-Type", "text/html; charset=utf-8")
+	plainURI := prepared.ClientType == "uri"
+	c.Header("Content-Disposition", "inline; filename*=utf-8''"+url.QueryEscape(resolved.SubName+".txt"))
+	contentType := "text/html; charset=utf-8"
+	if plainURI {
+		contentType = "text/plain; charset=utf-8"
+	}
+	c.Header("Content-Type", contentType)
 	if !shouldWriteBody {
 		return
 	}
 	sub := resolved.Subscription
-	baselist := ""
+	var links strings.Builder
 	nodeNamePlan := buildClientNodeNamePlan(sub)
+	appendLink := func(link string) {
+		link = strings.TrimSpace(link)
+		if plainURI {
+			prefix := subscriptionURIPrefix.FindStringIndex(link)
+			if prefix == nil || prefix[1] == len(link) {
+				return
+			}
+		} else if link == "" || shouldSkipV2rayLink(link) {
+			return
+		}
+		links.WriteString(link)
+		links.WriteByte('\n')
+	}
 
 	for idx, v := range sub.Nodes {
-		finalNodeName := nodeNamePlan.NodeNameAt(idx, v.ID)
-		nodeLink := utils.RenameNodeLink(v.Link, finalNodeName)
-		outputLinks := models.SplitNodeOutputLinks(v.Link)
-		switch {
-		// 如果包含多条节点
-		case len(outputLinks) > 1:
-			links := outputLinks
-			splitNames := nodeNamePlan.SplitNamesAt(idx)
-			// 对每个链接应用节点名称模式和重命名规则。
-			for i, link := range links {
-				linkName := finalNodeName
-				if i < len(splitNames) && splitNames[i] != "" {
-					linkName = splitNames[i]
+		storedLinks := models.SplitNodeOutputLinks(v.Link)
+		if len(storedLinks) == 1 && isRemoteSubscriptionLink(v.Link) {
+			remoteLinks, err := readRemoteSubscriptionLinks(c.Request.Context(), v.Link, plainURI)
+			if err != nil {
+				utils.Error("获取包含链接失败: %v", err)
+				if plainURI {
+					continue
 				}
-				links[i] = utils.RenameNodeLink(link, linkName)
+				return
 			}
-			compatibleLinks := filterV2rayCompatibleLinks(links)
-			if len(compatibleLinks) > 0 {
-				baselist += strings.Join(compatibleLinks, "\n") + "\n"
+			for _, link := range remoteLinks {
+				appendLink(link)
 			}
 			continue
-		//如果是订阅转换（以 http:// 或 https:// 开头，但不是HTTP/HTTPS代理节点）
-		case (strings.HasPrefix(v.Link, "http://") || strings.HasPrefix(v.Link, "https://")) && !protocol.IsHTTPLink(v.Link):
-			resp, err := getRemoteSubscription(c.Request.Context(), v.Link)
-			if err != nil {
-				utils.Error("Error getting link: %v", err)
-				continue
+		}
+		finalNodeName := nodeNamePlan.NodeNameAt(idx, v.ID)
+		splitNames := nodeNamePlan.SplitNamesAt(idx)
+		for i, link := range storedLinks {
+			linkName := finalNodeName
+			if i < len(splitNames) && splitNames[i] != "" {
+				linkName = splitNames[i]
 			}
-			body, readErr := readRemoteSubscription(resp)
-			_ = resp.Body.Close()
-			if readErr != nil {
-				utils.Error("Error reading link: %v", readErr)
-				continue
+			if plainURI {
+				if len(storedLinks) > 1 || linkName != v.LinkName {
+					link = renameSubscriptionURI(strings.TrimSpace(link), linkName)
+				}
+				appendLink(link)
+			} else {
+				appendLink(utils.RenameNodeLink(link, linkName))
 			}
-			nodes := utils.Base64Decode(string(body))
-			compatibleLinks := filterV2rayCompatibleLinks(strings.Split(nodes, "\n"))
-			if len(compatibleLinks) > 0 {
-				baselist += strings.Join(compatibleLinks, "\n") + "\n"
-			}
-		// 默认
-		default:
-			if shouldSkipV2rayLink(nodeLink) {
-				continue
-			}
-			baselist += nodeLink + "\n"
 		}
 	}
-	// 执行脚本
+	body := links.String()
 	for _, script := range sub.ScriptsWithSort {
-		res, err := utils.RunScript(script.Content, baselist, "v2ray")
+		res, err := utils.RunScript(script.Content, body, prepared.ClientType)
 		if err != nil {
 			utils.Error("Script execution failed: %v", err)
 			continue
 		}
-		baselist = res
+		body = res
 	}
-	_, _ = c.Writer.WriteString(utils.Base64Encode(baselist))
+	if !plainURI {
+		body = utils.Base64Encode(body)
+	}
+	writeSubscriptionContent(c, body)
 }
 
-func filterV2rayCompatibleLinks(links []string) []string {
-	filtered := make([]string, 0, len(links))
-	for _, link := range links {
-		link = strings.TrimSpace(link)
-		if link == "" || shouldSkipV2rayLink(link) {
-			continue
-		}
-		filtered = append(filtered, link)
+func isRemoteSubscriptionLink(link string) bool {
+	return (strings.HasPrefix(link, "http://") || strings.HasPrefix(link, "https://")) && !protocol.IsHTTPLink(link)
+}
+
+func readRemoteSubscriptionLinks(ctx context.Context, link string, plainURI bool) ([]string, error) {
+	resp, err := getRemoteSubscription(ctx, link)
+	if err != nil {
+		return nil, err
 	}
-	return filtered
+	defer func() { _ = resp.Body.Close() }()
+	body, err := readRemoteSubscription(resp)
+	if err != nil {
+		return nil, err
+	}
+	content := string(body)
+	if !plainURI || !strings.Contains(content, "://") {
+		content = utils.Base64Decode(content)
+	}
+	return strings.Split(content, "\n"), nil
+}
+
+func renameSubscriptionURI(link, name string) string {
+	if name == "" {
+		return link
+	}
+	switch protocol.GetProtocolFromLink(link) {
+	case "unknown", "other":
+		return link
+	case "vmess", "ssr", "sudoku", "mieru":
+		return protocol.RenameNodeLink(link, name)
+	default:
+		// Rewrite only the display name so transport parameters survive as stored.
+		base, _, _ := strings.Cut(link, "#")
+		return base + "#" + (&url.URL{Fragment: name}).EscapedFragment()
+	}
 }
 
 func shouldSkipV2rayLink(link string) bool {
@@ -659,7 +719,93 @@ func renderPreparedClash(c *gin.Context, prepared preparedClientResponse) {
 	if !shouldWriteBody {
 		return
 	}
-	_, _ = c.Writer.WriteString(string(bridge.Body))
+	// 脚本和 Sub-Store 共用原始中间 YAML，只在原生订阅写响应时还原国旗。
+	writeSubscriptionContent(c, readableClashYAML(bridge.Body))
+}
+
+// 匹配双引号标量前的 YAML 属性；分隔处可有换行和行注释。
+const yamlBreaks = `\r\n\x{85}\x{2028}\x{2029}`
+
+var clashQuotedProperties = regexp.MustCompile(`^(?:[!&][^ \t` + yamlBreaks + `]*(?:[ \t` + yamlBreaks + `]+|#[^` + yamlBreaks + `]*[` + yamlBreaks + `])+)+"`)
+
+// yaml.v3 会把国旗等字符写成 \UXXXXXXXX。只还原双引号标量里的可打印字符，
+// 保留引号和其他转义，避免改写正则、注释或块文本中的字面反斜杠。
+func readableClashYAML(data []byte) string {
+	if !bytes.Contains(data, []byte(`\U`)) {
+		return string(data)
+	}
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return string(data)
+	}
+
+	// yaml.Node 的列按字符计数。按节点顺序推进游标，直接在编码结果上取字节区间。
+	pos, line, column := len(data)-len(bytes.TrimPrefix(data, []byte("\uFEFF"))), 1, 1
+	offset := func(n *yaml.Node) int {
+		for pos < len(data) && (line < n.Line || column < n.Column) {
+			r, size := utf8.DecodeRune(data[pos:])
+			pos += size
+			switch r {
+			case '\r':
+				if pos < len(data) && data[pos] == '\n' {
+					pos++
+				}
+				fallthrough
+			case '\n', '\u0085', '\u2028', '\u2029':
+				line, column = line+1, 1
+			default:
+				column++
+			}
+		}
+		return pos
+	}
+	var out strings.Builder
+	last := 0
+	var visit func(*yaml.Node)
+	visit = func(n *yaml.Node) {
+		if n.Kind == yaml.ScalarNode && n.Style&yaml.DoubleQuotedStyle != 0 {
+			i := offset(n)
+			if i >= len(data) {
+				return
+			}
+			if data[i] != '"' {
+				// 节点可能从锚点或显式标签起始，不要误把脚本注释里的引号当成值。
+				prefix := clashQuotedProperties.Find(data[i:])
+				if prefix == nil {
+					return
+				}
+				i += len(prefix) - 1
+			}
+			for i++; i < len(data) && data[i] != '"'; i++ {
+				if data[i] != '\\' {
+					continue
+				}
+				i++ // 已转义的反斜杠不会开始新的 Unicode 转义。
+				if i+9 > len(data) || data[i] != 'U' {
+					continue
+				}
+				value, err := strconv.ParseUint(string(data[i+1:i+9]), 16, 32)
+				if r := rune(value); err == nil && r > 0xffff && unicode.IsPrint(r) {
+					if last == 0 {
+						out.Grow(len(data))
+					}
+					out.Write(data[last : i-1])
+					out.WriteRune(r)
+					last = i + 9
+				}
+				i += 8
+			}
+		}
+		for _, child := range n.Content {
+			visit(child)
+		}
+	}
+	visit(&doc)
+	if last == 0 {
+		return string(data)
+	}
+	out.Write(data[last:])
+	return out.String()
 }
 
 func buildPreparedMihomoYAML(c *gin.Context, prepared preparedClientResponse) (mihomoBridgeOutput, bool, bool) {
@@ -728,12 +874,10 @@ func buildPreparedMihomoYAML(c *gin.Context, prepared preparedClientResponse) (m
 		// 使用最终名称重写链接，确保 proxy.name 与代理组、dialer-proxy 引用一致。
 		nodeLink := utils.RenameNodeLink(v.Link, finalNodeName)
 		dialerProxy := resolveClashDialerProxy(v, finalNodeName, chainNodeDialerMap, targetNodeDialerMap, dialerProxyNameMap)
-		outputLinks := models.SplitNodeOutputLinks(v.Link)
-
+		links := models.SplitNodeOutputLinks(v.Link)
 		switch {
 		// 如果包含多条节点
-		case len(outputLinks) > 1:
-			links := outputLinks
+		case len(links) > 1:
 			splitNames := nodeNamePlan.SplitNamesAt(idx)
 			for i, link := range links {
 				linkName := finalNodeName
@@ -749,7 +893,7 @@ func buildPreparedMihomoYAML(c *gin.Context, prepared preparedClientResponse) (m
 			}
 			continue
 		//如果是订阅转换（以 http:// 或 https:// 开头，但不是HTTP/HTTPS代理节点）
-		case (strings.HasPrefix(v.Link, "http://") || strings.HasPrefix(v.Link, "https://")) && !protocol.IsHTTPLink(v.Link):
+		case isRemoteSubscriptionLink(v.Link):
 			resp, err := getRemoteSubscription(c.Request.Context(), v.Link)
 			if err != nil {
 				utils.Error("获取包含链接失败: %v", err)
@@ -865,15 +1009,13 @@ func renderPreparedConvertedClient(c *gin.Context, prepared preparedClientRespon
 		return
 	}
 	c.Writer.Header().Set("Content-Type", converted.ContentType)
-	_, _ = c.Writer.WriteString(converted.Body)
+	writeSubscriptionContent(c, converted.Body)
 }
 
 func extensionForConvertedClient(clientType string) string {
 	switch strings.ToLower(strings.TrimSpace(clientType)) {
 	case "json", "singbox", "sing-box":
 		return "json"
-	case "uri", "v2ray-uri":
-		return "txt"
 	case "stash", "mihomo", "clashmeta", "clash-meta", "egern":
 		return "yaml"
 	default:
@@ -919,11 +1061,10 @@ func renderPreparedSurge(c *gin.Context, prepared preparedClientResponse) {
 		finalNodeName := nodeNamePlan.NodeNameAt(idx, v.ID)
 		// Surge 的 [Proxy] 左侧名称来自链接名称，也要复用最终名称。
 		nodeLink := utils.RenameNodeLink(v.Link, finalNodeName)
-		outputLinks := models.SplitNodeOutputLinks(v.Link)
+		links := models.SplitNodeOutputLinks(v.Link)
 		switch {
 		// 如果包含多条节点
-		case len(outputLinks) > 1:
-			links := outputLinks
+		case len(links) > 1:
 			splitNames := nodeNamePlan.SplitNamesAt(idx)
 			for i, link := range links {
 				linkName := finalNodeName
@@ -935,7 +1076,7 @@ func renderPreparedSurge(c *gin.Context, prepared preparedClientResponse) {
 			urls = append(urls, links...)
 			continue
 		//如果是订阅转换（以 http:// 或 https:// 开头，但不是HTTP/HTTPS代理节点）
-		case (strings.HasPrefix(v.Link, "http://") || strings.HasPrefix(v.Link, "https://")) && !protocol.IsHTTPLink(v.Link):
+		case isRemoteSubscriptionLink(v.Link):
 			resp, err := getRemoteSubscription(c.Request.Context(), v.Link)
 			if err != nil {
 				utils.Error("Error getting link: %v", err)
@@ -979,7 +1120,7 @@ func renderPreparedSurge(c *gin.Context, prepared preparedClientResponse) {
 	// 如果包含头部更新信息
 	if strings.Contains(DecodeClash, "#!MANAGED-CONFIG") {
 		DecodeClash = withSurgeManagedConfigInterval(DecodeClash, resolveSubscriptionUpdateIntervalSeconds(sub.UpdateInterval))
-		_, _ = c.Writer.WriteString(DecodeClash)
+		writeSubscriptionContent(c, DecodeClash)
 		return
 	}
 	var domain string
@@ -1008,7 +1149,7 @@ func renderPreparedSurge(c *gin.Context, prepared preparedClientResponse) {
 		}
 		DecodeClash = res
 	}
-	_, _ = c.Writer.WriteString(interval + "\n" + DecodeClash)
+	writeSubscriptionContent(c, interval+"\n"+DecodeClash)
 }
 
 // getSubscriptionUsage 计算订阅的流量使用情况

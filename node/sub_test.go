@@ -786,7 +786,7 @@ func TestScheduleClashToNodeLinksPreservesCustomRemarkOnAirportSync(t *testing.T
 
 	updatedProxy := originalProxy
 	updatedProxy.Name = "jp-02"
-	changedNodeIDs, err := scheduleClashToNodeLinks(context.Background(), airport.ID, []protocol.Proxy{updatedProxy}, airport.Name, nil, nil)
+	changedNodeIDs, err := scheduleClashToNodeLinks(context.Background(), airport.ID, []protocol.Proxy{updatedProxy}, airport.Name, nil, nil, false)
 	if err != nil {
 		t.Fatalf("sync subscription: %v", err)
 	}
@@ -843,7 +843,7 @@ func TestScheduleClashToNodeLinksKeepsRemarkModeNameWhenItMatchesOldUpstreamName
 
 	updatedProxy := originalProxy
 	updatedProxy.Name = "hk-upstream-renamed"
-	changedNodeIDs, err := scheduleClashToNodeLinks(context.Background(), airport.ID, []protocol.Proxy{updatedProxy}, airport.Name, nil, nil)
+	changedNodeIDs, err := scheduleClashToNodeLinks(context.Background(), airport.ID, []protocol.Proxy{updatedProxy}, airport.Name, nil, nil, false)
 	if err != nil {
 		t.Fatalf("sync subscription: %v", err)
 	}
@@ -902,7 +902,7 @@ func TestScheduleClashToNodeLinksMatchesSingleRenamedNodeWhenContentHashChanges(
 
 	updatedProxy := originalProxy
 	updatedProxy.Name = "Japan A new"
-	changedNodeIDs, err := scheduleClashToNodeLinks(context.Background(), airport.ID, []protocol.Proxy{updatedProxy}, airport.Name, nil, nil)
+	changedNodeIDs, err := scheduleClashToNodeLinks(context.Background(), airport.ID, []protocol.Proxy{updatedProxy}, airport.Name, nil, nil, false)
 	if err != nil {
 		t.Fatalf("sync subscription: %v", err)
 	}
@@ -989,7 +989,7 @@ func TestScheduleClashToNodeLinksPreservesHysteria2RemarkWhenRenamedAndContentHa
 		t.Fatalf("HY2 stable identity mismatch:\nold=%s\nnew=%s", oldIdentity, newIdentity)
 	}
 
-	changedNodeIDs, err := scheduleClashToNodeLinks(context.Background(), airport.ID, []protocol.Proxy{otherProxy, updatedProxy}, airport.Name, nil, nil)
+	changedNodeIDs, err := scheduleClashToNodeLinks(context.Background(), airport.ID, []protocol.Proxy{otherProxy, updatedProxy}, airport.Name, nil, nil, false)
 	if err != nil {
 		t.Fatalf("sync subscription: %v", err)
 	}
@@ -1084,7 +1084,7 @@ func TestScheduleClashToNodeLinksFallsBackToUniqueSourceSort(t *testing.T) {
 	changedFirstProxy := firstProxy
 	changedFirstProxy.Name = "sort-a-renamed"
 	changedFirstProxy.Password = "rotated-password"
-	changedNodeIDs, err := scheduleClashToNodeLinks(context.Background(), airport.ID, []protocol.Proxy{changedFirstProxy, secondProxy}, airport.Name, nil, nil)
+	changedNodeIDs, err := scheduleClashToNodeLinks(context.Background(), airport.ID, []protocol.Proxy{changedFirstProxy, secondProxy}, airport.Name, nil, nil, false)
 	if err != nil {
 		t.Fatalf("sync subscription: %v", err)
 	}
@@ -1383,7 +1383,7 @@ func TestScheduleClashToNodeLinksDeletesOnlyUnmatchedStaleNode(t *testing.T) {
 
 	renamedKeptProxy := keptProxy
 	renamedKeptProxy.Name = "keep-a-renamed"
-	changedNodeIDs, err := scheduleClashToNodeLinks(context.Background(), airport.ID, []protocol.Proxy{renamedKeptProxy}, airport.Name, nil, nil)
+	changedNodeIDs, err := scheduleClashToNodeLinks(context.Background(), airport.ID, []protocol.Proxy{renamedKeptProxy}, airport.Name, nil, nil, false)
 	if err != nil {
 		t.Fatalf("sync subscription: %v", err)
 	}
@@ -1451,7 +1451,7 @@ func TestScheduleClashToNodeLinksPreservesCustomRemarkForSameHashRenamedNode(t *
 
 	renamedFirstProxy := baseProxy
 	renamedFirstProxy.Name = "slot-a-renamed"
-	changedNodeIDs, err := scheduleClashToNodeLinks(context.Background(), airport.ID, []protocol.Proxy{renamedFirstProxy, secondProxy}, airport.Name, nil, nil)
+	changedNodeIDs, err := scheduleClashToNodeLinks(context.Background(), airport.ID, []protocol.Proxy{renamedFirstProxy, secondProxy}, airport.Name, nil, nil, false)
 	if err != nil {
 		t.Fatalf("sync subscription: %v", err)
 	}
@@ -1531,7 +1531,7 @@ func TestScheduleClashToNodeLinksKeepsRemarkWhenSameHashRenameCollidesWithDelete
 
 	renamedProxy := baseProxy
 	renamedProxy.Name = "slot-b"
-	changedNodeIDs, err := scheduleClashToNodeLinks(context.Background(), airport.ID, []protocol.Proxy{renamedProxy}, airport.Name, nil, nil)
+	changedNodeIDs, err := scheduleClashToNodeLinks(context.Background(), airport.ID, []protocol.Proxy{renamedProxy}, airport.Name, nil, nil, false)
 	if err != nil {
 		t.Fatalf("sync subscription: %v", err)
 	}
@@ -1595,7 +1595,7 @@ func TestScheduleClashToNodeLinksPreservesExactLinkWhenSameHashNodesReordered(t 
 
 	renamedFirstProxy := baseProxy
 	renamedFirstProxy.Name = "slot-a-renamed"
-	changedNodeIDs, err := scheduleClashToNodeLinks(context.Background(), airport.ID, []protocol.Proxy{secondProxy, renamedFirstProxy}, airport.Name, nil, nil)
+	changedNodeIDs, err := scheduleClashToNodeLinks(context.Background(), airport.ID, []protocol.Proxy{secondProxy, renamedFirstProxy}, airport.Name, nil, nil, false)
 	if err != nil {
 		t.Fatalf("sync subscription: %v", err)
 	}
@@ -1670,7 +1670,7 @@ func TestScheduleClashToNodeLinksPreservesRemarkWhenExistingContentHashMissing(t
 		t.Fatalf("customize node remark: %v", err)
 	}
 
-	changedNodeIDs, err := scheduleClashToNodeLinks(context.Background(), airport.ID, []protocol.Proxy{proxy}, airport.Name, nil, nil)
+	changedNodeIDs, err := scheduleClashToNodeLinks(context.Background(), airport.ID, []protocol.Proxy{proxy}, airport.Name, nil, nil, false)
 	if err != nil {
 		t.Fatalf("sync subscription: %v", err)
 	}
@@ -1715,7 +1715,7 @@ func TestGenerateProxyLinkRoundTripsMieruClashYAML(t *testing.T) {
     username: user
     password: password
     multiplexing: MULTIPLEXING_LOW
-    traffic-pattern: dGVzdA==
+    traffic-pattern: CCo=
 `), &config); err != nil {
 		t.Fatalf("yaml unmarshal failed: %v", err)
 	}
@@ -1740,8 +1740,8 @@ func TestGenerateProxyLinkRoundTripsMieruClashYAML(t *testing.T) {
 	if decoded.Multiplexing != "MULTIPLEXING_LOW" {
 		t.Fatalf("multiplexing = %q, want MULTIPLEXING_LOW", decoded.Multiplexing)
 	}
-	if decoded.TrafficPattern != "dGVzdA==" {
-		t.Fatalf("traffic pattern = %q, want dGVzdA==", decoded.TrafficPattern)
+	if decoded.TrafficPattern != "CCo=" {
+		t.Fatalf("traffic pattern = %q, want CCo=", decoded.TrafficPattern)
 	}
 }
 
@@ -1777,7 +1777,7 @@ func TestScheduleClashToNodeLinksBackfillsEveryExistingEmptyCountryNode(t *testi
 		infoHKProxy,
 		infoJPProxy,
 		keptCountryProxy,
-	}, airport.Name, nil, nil)
+	}, airport.Name, nil, nil, false)
 	if err != nil {
 		t.Fatalf("schedule clash nodes: %v", err)
 	}
@@ -1802,7 +1802,7 @@ func setupSubscriptionCountryBackfillTestDB(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open test db: %v", err)
 	}
-	if err := db.AutoMigrate(&models.Airport{}, &models.Node{}, &models.SubcriptionNode{}, &models.CountryRule{}, &models.SystemSetting{}); err != nil {
+	if err := db.AutoMigrate(&models.Airport{}, &models.Node{}, &models.CountryRule{}, &models.SystemSetting{}, &models.SubcriptionNode{}); err != nil {
 		t.Fatalf("auto migrate test db: %v", err)
 	}
 
@@ -1840,7 +1840,7 @@ func (panicTaskReporter) ReportFail(string)               {}
 func TestScheduleClashToNodeLinksReturnsErrorAfterPanic(t *testing.T) {
 	setupSubscriptionCountryBackfillTestDB(t)
 
-	changedNodeIDs, err := scheduleClashToNodeLinks(context.Background(), 404, nil, "panic-test", panicTaskReporter{}, nil)
+	changedNodeIDs, err := scheduleClashToNodeLinks(context.Background(), 404, nil, "panic-test", panicTaskReporter{}, nil, false)
 	if err == nil {
 		t.Fatal("expected recovered panic to be returned as an error")
 	}

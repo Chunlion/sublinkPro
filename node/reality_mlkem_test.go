@@ -29,7 +29,7 @@ func TestRealityMLKEMImportAndSubscriptionRefresh(t *testing.T) {
 				if err := yaml.Unmarshal([]byte("name: reality\ntype: vless\nserver: example.com\nport: 443\nuuid: 12345678-1234-1234-1234-123456789abc\ntls: true\nnetwork: tcp\nreality-opts:\n  public-key: test-key\n  short-id: ab\n  "+field+"\n"), &proxy); err != nil {
 					t.Fatal(err)
 				}
-				if _, err := scheduleClashToNodeLinks(context.Background(), airport.ID, []protocol.Proxy{proxy}, airport.Name, nil, nil); err != nil {
+				if _, err := scheduleClashToNodeLinks(context.Background(), airport.ID, []protocol.Proxy{proxy}, airport.Name, nil, nil, false); err != nil {
 					t.Fatal(err)
 				}
 				nodes, err := models.ListBySourceID(airport.ID)
