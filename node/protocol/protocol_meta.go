@@ -566,6 +566,24 @@ func newProxySurgeProtocolSpec[T any](
 	}
 }
 
+// PreserveClashBridgeExtra reports whether a registered protocol needs its
+// retained fields checked before converting a structured YAML bridge.
+func PreserveClashBridgeExtra(link string) bool {
+	if p, ok := detectProtocol(link).(interface{ preserveClashBridgeExtra() bool }); ok {
+		return p.preserveClashBridgeExtra()
+	}
+	return false
+}
+
+// StableIdentityFields allows registered protocols to define connection fields
+// for conservative subscription refresh matching.
+func StableIdentityFields(name string) []string {
+	if p, ok := getProtocolByName(name).(interface{ stableIdentityFields() []string }); ok {
+		return p.stableIdentityFields()
+	}
+	return nil
+}
+
 // ProtocolSupportsClient reports whether a registered protocol supports a client.
 func ProtocolSupportsClient(protocolName, client string) bool {
 	protocol := getProtocolByName(protocolName)

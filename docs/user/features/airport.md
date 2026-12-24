@@ -74,6 +74,10 @@ Kept nodes retain their IDs, tags, test results, and downstream subscription sel
 
 Airport subscriptions accept `type: sudoku` entries in Clash/mihomo YAML and official `sudoku://` short links in plaintext or Base64 node lists. Select `Sudoku` in the airport protocol filter to limit imports to those nodes. [Sudoku support](subscription-share.md#sudoku-support)
 
+### NaiveProxy compatibility
+
+Airport imports accept `type: naive` in Mihomo YAML and `naive+https://`, `naive+quic://` or explicit unencrypted `naive+http://` links in plaintext or Base64 node lists. Select `NaiveProxy` (`naive`) in the protocol filter. [NaiveProxy support](subscription-share.md#naiveproxy-support)
+
 ### OpenVPN compatibility
 
 - Airport subscription import supports `type: openvpn` nodes in Clash/mihomo YAML and preserves the Mihomo OpenVPN fields, including transport, cipher/auth, certificate and key blocks, TLS static keys, credentials, keepalive, IP stack, DNS, and shared connection-layer options.

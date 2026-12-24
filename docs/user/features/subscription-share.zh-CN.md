@@ -151,6 +151,7 @@ $Name$ServiceMarks({"prefix":" · ","services":[{"provider":"youtube_premium","l
 
 - 添加节点时，可粘贴官方 `sudoku://` 短链，或包含 `type: sudoku` 节点的 Clash/mihomo YAML。可在节点原始信息中编辑服务器、密钥、编码和 HTTPMask 参数。
 - Clash/mihomo 订阅以 `type: sudoku` 输出节点，保留密钥、AEAD 算法、填充率（包括 `0`）、下行模式、编码表、多路复用及 HTTPMask 参数。导出时应用 UDP 和链式代理设置。节点测速由内置 Mihomo 适配器处理。参见 [Mihomo Sudoku 配置](https://wiki.metacubex.one/config/proxies/sudoku/)。
+- Mihomo 1.19.36 使用 `padding-rate`（0–1），填充范围为零至设置的上界。显式设置的比例（包括零，即关闭填充）优先，否则取旧 `padding-max` 百分数除以 100。旧 `padding-min`、`padding-max` 保留给旧客户端；非零旧下界在新内核中无法等价执行。
 - 请使用支持 Sudoku 的 Mihomo 客户端。内置的 v2ray 和 Surge 订阅输出会跳过 Sudoku 节点。
 - SublinkPro 将 YAML 导入保存为 `sudoku://` 时，会通过扩展字段记录填充率、`dialer-proxy` 等 Mihomo 配置。独立 Sudoku 客户端读取官方短链字段，对格式以外的设置采用自身默认值。参见 [官方短链格式](https://github.com/SUDOKU-ASCII/sudoku/blob/main/doc/README.md#short-link-format)。
 
@@ -160,6 +161,29 @@ $Name$ServiceMarks({"prefix":" · ","services":[{"provider":"youtube_premium","l
 - `h2` 和 `h3` 至少需要一个本地隧道地址，可按配置转发 UDP。`h3-l4proxy` 仅转发 TCP，可省略本地隧道地址。默认传输为 `h3`。MASQUE 使用节点自身的 UDP 和服务端公钥校验设置。`gvisor` IP 栈需要包含 `with_gvisor` 的 Mihomo 构建。[Mihomo MASQUE 配置](https://wiki.metacubex.one/config/proxies/masque/)
 - `client=clash` 和 `client=mihomo` 输出 YAML，保留密钥、隧道配置、DNS、IP 栈、拥塞设置和适用的 `dialer-proxy`。`client=uri` 输出节点链接及其 SublinkPro 扩展字段。内置 v2ray 和 Surge 输出会跳过 MASQUE。节点链接与 YAML 都包含客户端私钥，应按凭据保管。
 - 使用已注册设备的凭据。常见链接将私钥放在 userinfo 或 `privateKey` 参数，服务端公钥放在 `publickey` 或 `publicKey`，隧道地址放在 `address` 或 `ip`、`ipv6`。已知的消费版 WARP 端点可以省略服务端公钥。自定义端点需要提供实际的服务端公钥，可用 Mihomo YAML 配置高级选项。内置连接默认校验服务端公钥。
+
+## NaiveProxy 支持
+
+在节点管理中粘贴 `naive+https://user:pass@proxy.example.invalid:443#Name`、`naive+quic://` 链接，或导入 Mihomo YAML 节点：
+
+```yaml
+proxies:
+  - name: Naive demo
+    type: naive
+    server: proxy.example.invalid
+    port: 443
+    username: user
+    password: pass
+    protocol: https
+```
+
+- 普通 `http://`、`https://` 链接仍按 HTTP 代理处理。SublinkPro 另支持显式的 `naive+http://` 扩展格式，该传输不使用 TLS，建议优先使用 HTTPS 或 QUIC。
+- 节点管理也接受 Naive JSON 节点对象、数组及含 `proxies` 或 `outbounds` 的配置：可使用原生节点字段或可无损映射的 sing-box 字段。CA 证书必须内嵌，不支持文件路径。不支持 Stash 专有 YAML 格式导入。
+- 也可导入 Naive CLI 官方 JSON，如 `{"listen":"socks://127.0.0.1:1080","proxy":"https://user:pass@proxy.example.invalid:443"}`。`listen`、`proxy` 支持字符串或仅含一项的数组；可导入 HTTP、HTTPS、QUIC 单跳节点及 `insecure-concurrency`、`idle-timeout`、`tunnel-timeout`、`extra-headers` 选项。不会启动本地监听，链式代理或不支持的字段会被拒绝。
+- 原生 YAML 输出请选择 `client=mihomo`，需要 Mihomo 1.19.36 或更新版本。若 User-Agent 明确报告较早的 Mihomo 正式版本，则跳过 Naive 节点。节点原始信息编辑器保留已支持的认证、传输、TLS/ECH、UoT 和连接选项。UDP 需要开启 UoT，且服务端须支持。参见 [Mihomo Naive 配置](https://wiki.metacubex.one/config/proxies/naive/)。
+- `client=uri` 输出保存的节点链接及 SublinkPro 扩展参数，其他客户端不一定支持所有扩展。原生 `clash`、`v2ray` 和 `surge` 输出会跳过 Naive 节点。
+- 配置 Sub-Store 2.45.0 或更新版本并允许对应目标后，`clashmeta` / `clash-meta` 保留已支持的 Mihomo 字段，`json` 返回原生节点字段对象（不是 sing-box 配置）。sing-box 1.13+（需要支持 Naive）和 Stash 5.2+ beta 可接收兼容的 HTTPS/QUIC 节点。这两个目标会跳过 HTTP、UDP 与 UoT 标志不一致、自定义超时、网卡/路由/IP 选项、TFO/MPTCP、ECH DNS 覆写及未知扩展；Stash 还会跳过内嵌 CA、显式并发数及 ECH config。未指定 UoT 版本时按 Mihomo 默认的版本 1 转换。旧版 sidecar 或客户端不在支持范围内。
+- 链接、YAML 和 JSON 中包含认证凭据，请妥善保管。
 
 ## Snell 输出说明
 

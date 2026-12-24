@@ -151,11 +151,15 @@ Demo mode restricts node mutations, IP detail lookups, and clearing the IP cache
 
 ### Add Node
 **POST** `/nodes/add` — **form**
-- **Required:** `link` (proxy URI, WireGuard config text, or Clash YAML containing `proxies:`)
+- **Required:** `link` (proxy URI, WireGuard config text, Clash YAML containing `proxies:`, or supported Naive JSON objects/arrays, `proxies`/`outbounds`, and official CLI `listen`/`proxy` configurations)
 - Optional: `name`, `nameMode` (`link` = use upstream name, `remark` = use custom `name`; `custom` is accepted as an alias of `remark`), `dialerProxyName`, `dialerProxyMode`, `dialerProxyNodeId`, `group`
 - Mieru accepts standard `mieru://` and simple `mierus://` share links. One share link adds one node. Clash/mihomo subscription export skips nodes whose bindings cannot be expressed as one server, one transport and one port or contiguous port range. Clash/mihomo YAML imports generate simple links.
 - Sudoku accepts official `sudoku://` short links and Clash/mihomo YAML `type: sudoku` entries. The protocol filter value is `sudoku`. `/c?client=clash` and `/c?client=mihomo` export these nodes as YAML. The native v2ray and Surge outputs skip them.
 - MASQUE accepts compatible `masque://` links and Mihomo YAML `type: masque` entries. The protocol filter value is `masque`. Use `client=clash` or `client=mihomo` for YAML and `client=uri` for node links. These outputs carry the client private key. The native v2ray and Surge outputs skip MASQUE.
+
+- NaiveProxy accepts `naive+https://`, `naive+quic://`, explicit unencrypted `naive+http://`, Mihomo YAML `type: naive`, and native-node or losslessly mappable sing-box JSON objects/arrays (`type: naive`, `proxies`, `outbounds`). Stash-specific YAML import is not supported. Filter value: `naive`. Plain HTTP/HTTPS proxy URLs remain separate. Use `/nodes/raw-info` and `/nodes/update-raw` for fields such as `Protocol`, `Username`, `Password`, `UDP`, `UDPOverTCP`, `UDPOverTCPVersion`, `SNI`, `CA`, `ECHOpts`, and `ExtraHeaders`; CA must be inline PEM.
+
+- Official Naive CLI JSON containing both `listen` and `proxy` imports a single HTTP/HTTPS/QUIC endpoint (string or single-entry array). It does not create a local listener, and rejects chains and unsupported keys. Recognized optional CLI fields: `insecure-concurrency`, `idle-timeout`, `tunnel-timeout`, `extra-headers`.
 
 ### Update Node
 **POST** `/nodes/update` — **form**
@@ -348,6 +352,7 @@ All management endpoints under this base path are demo-restricted, including tok
 **GET** `/c/` (query: `?token=<shareToken>&client=<idx>`)
 - Use `--raw` to read the subscription body directly.
 - `client=uri` returns the built-in `text/plain; charset=utf-8` output, one stored node URI per line, with subscription filtering, ordering and renaming applied. Existing `v2ray-uri` and `v2rayuri` aliases also select this format. Import compatibility depends on the client's support for the individual URI schemes.
+- NaiveProxy is exported through `client=mihomo` (Mihomo 1.19.36+) or `client=uri`. Native `clash`, `v2ray` and `surge`, and User-Agents reporting an exact Mihomo release earlier than 1.19.36, skip Naive nodes. Sub-Store 2.45.0+ supports `clashmeta` / `clash-meta` YAML and native-field `json`; sing-box 1.13+ with Naive support and Stash 5.2+ beta accept only the lossless HTTPS/QUIC subset. HTTP and unmappable options are skipped.
 - `client=clash` and `client=mihomo` preserve configured VLESS XHTTP padding, uplink, session, sequence, connection reuse, and download settings in `xhttp-opts`.
 - `client=surge` includes VLESS (Surge iOS 6.0.0+ / Mac 6.12.0+): TCP/RAW, WS/HTTPUpgrade, TLS/REALITY, Vision, gRPC and XHTTP. Unsupported combinations, ECH and XHTTP `downloadSettings` are skipped. See [subscription compatibility](https://github.com/ZeroDeng01/sublinkPro/blob/main/docs/user/features/subscription-share.md#vless-in-surge).
 - `token` is the **share token** (from `/shares/get` or `/shares/add`), NOT the API key.

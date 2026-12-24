@@ -467,6 +467,12 @@ func parseClashProviderPayload(data []byte) ([]protocol.Proxy, error) {
 		return config.Proxies, nil
 	}
 
+	if proxies, recognized, incomplete := protocol.DecodeStructuredProxyJSON(data); recognized {
+		if incomplete || len(proxies) == 0 {
+			return proxies, fmt.Errorf("部分结构化代理节点无法解析")
+		}
+		return proxies, nil
+	}
 	proxies, incomplete := parseSubscriptionLinkProxies(data)
 	if len(proxies) > 0 {
 		if incomplete {
@@ -517,6 +523,13 @@ func parseClashConfigData(ctx context.Context, client *http.Client, rootSubscrip
 	var config ClashConfig
 	// 尝试解析 YAML
 	errYaml := yaml.Unmarshal(data, &config)
+	if len(config.Proxies) == 0 {
+		if proxies, recognized, incomplete := protocol.DecodeStructuredProxyJSON(data); recognized {
+			config.Proxies = proxies
+			config.incompleteLinks = incomplete
+			return config, nil, nil
+		}
+	}
 	var providerErr error
 	if errYaml == nil && len(config.Proxies) == 0 && len(config.ProxyProviders) > 0 {
 		providerErr = expandClashProxyProviders(ctx, client, rootSubscriptionURL, &config, userAgent, requestHeaders)

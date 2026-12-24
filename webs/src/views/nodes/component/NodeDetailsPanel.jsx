@@ -5,6 +5,7 @@ import useSWR from 'swr';
 // material-ui
 import { useTheme, alpha } from '@mui/material/styles';
 import useMediaQuery from '@mui/material/useMediaQuery';
+import Alert from '@mui/material/Alert';
 import Avatar from '@mui/material/Avatar';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -53,7 +54,7 @@ import {
   getResidentialDisplay,
   getSpeedDisplay
 } from '../utils';
-import { resolveProtocolPresentationFromLink } from 'utils/protocolPresentation';
+import { getProtocolNoticeKeys, resolveProtocolPresentationFromLink } from 'utils/protocolPresentation';
 import { getNodeSelectorByIds } from 'api/nodes';
 import { getTestDialerDisplay } from './testDialerDisplay';
 
@@ -326,6 +327,11 @@ export default function NodeDetailsPanel({
             />
           )}
 
+          {getProtocolNoticeKeys(node.Link, protocolMeta).map((key) => (
+            <Alert key={key} severity="warning" variant="outlined" sx={{ mt: 1.5, textAlign: 'left' }}>
+              {t(key)}
+            </Alert>
+          ))}
           {/* 性能指标卡片 */}
           <Stack direction="row" spacing={2} sx={{ mt: 3 }}>
             <Box

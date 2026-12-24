@@ -136,6 +136,13 @@ func ApplyClashExtra(proxy *Proxy, encoded string) error {
 			if n, err := strconv.Atoi(v); err == nil && n > 0 {
 				proxy.HopInterval = n
 			}
+		} else if k == "padding-rate" && proxy.SudokuOptions != nil && proxy.SudokuOptions.PaddingRate == nil {
+			// Nodes stored before v1.19.36 kept this field in ClashExtra.
+			var rate float64
+			if err := mapping.Content[index+1].Decode(&rate); err != nil || !(rate >= 0 && rate <= 1) {
+				return fmt.Errorf("invalid retained Sudoku padding-rate")
+			}
+			proxy.SudokuOptions.PaddingRate = &rate
 		} else if k == "ports" && v != "" {
 			proxy.Ports = v
 		}

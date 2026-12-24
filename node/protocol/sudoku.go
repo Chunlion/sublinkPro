@@ -32,8 +32,8 @@ func init() {
 		FieldMeta{Name: "AEADMethod", Label: "加密方式", Type: "string", Group: "transport", Options: []string{"chacha20-poly1305", "aes-128-gcm", "none"}},
 		FieldMeta{Name: "TableType", Label: "编码表类型", Type: "string", Group: "transport", Options: []string{"prefer_ascii", "prefer_entropy", "up_ascii_down_entropy", "up_entropy_down_ascii"}},
 		FieldMeta{Name: "PackedDownlink", Label: "带宽优化下行", Type: "bool", Group: "transport"},
-		FieldMeta{Name: "PaddingMin", Label: "最小填充率", Type: "int", Group: "advanced", Advanced: true},
-		FieldMeta{Name: "PaddingMax", Label: "最大填充率", Type: "int", Group: "advanced", Advanced: true},
+		FieldMeta{Name: "PaddingMin", Description: "旧内核的下界；Mihomo v1.19.36 的单比例模型下界固定为 0。", Label: "最小填充率", Type: "int", Group: "advanced", Advanced: true},
+		FieldMeta{Name: "PaddingMax", Description: "百分数。未指定 padding-rate 时，新内核用这个值除以 100 作为上界。", Label: "最大填充率", Type: "int", Group: "advanced", Advanced: true},
 		FieldMeta{Name: "CustomTable", Label: "自定义编码表", Type: "string", Group: "advanced", Advanced: true},
 		FieldMeta{Name: "CustomTables", Label: "自定义编码表列表", Type: "string", Group: "advanced", Advanced: true, Placeholder: "xpxvvpvv, vxpvxvvp"},
 		FieldMeta{Name: "Multiplex", Label: "多路复用", Type: "string", Group: "transport", Options: []string{"off", "auto", "on"}},
@@ -60,31 +60,32 @@ func init() {
 // Sudoku represents the official short link. Descriptive JSON keys retain
 // Mihomo-only settings when SublinkPro stores a node imported from YAML.
 type Sudoku struct {
-	Name             string `json:"n,omitempty"`
-	Server           string `json:"h"`
-	Port             int    `json:"p"`
-	Key              string `json:"k"`
-	TableType        string `json:"a,omitempty"`
-	AEADMethod       string `json:"e,omitempty"`
-	LocalPort        int    `json:"m,omitempty"`
-	PackedDownlink   bool   `json:"x,omitempty"`
-	CustomTable      string `json:"t,omitempty"`
-	CustomTables     string `json:"-"` // Comma-separated for the raw node editor.
-	DisableHTTPMask  bool   `json:"hd,omitempty"`
-	HTTPMaskMode     string `json:"hm,omitempty"`
-	HTTPMaskTLS      bool   `json:"ht,omitempty"`
-	HTTPMaskHost     string `json:"hh,omitempty"`
-	Multiplex        string `json:"hx,omitempty"`
-	HTTPMaskPathRoot string `json:"hy,omitempty"`
-	PaddingMin       int    `json:"padding-min"`
-	PaddingMax       int    `json:"padding-max"`
-	UDP              bool   `json:"udp,omitempty"`
-	TFO              bool   `json:"tfo,omitempty"`
-	MPTCP            bool   `json:"mptcp,omitempty"`
-	InterfaceName    string `json:"interface-name,omitempty"`
-	RoutingMark      int    `json:"routing-mark,omitempty"`
-	IPVersion        string `json:"ip-version,omitempty"`
-	DialerProxy      string `json:"dialer-proxy,omitempty"`
+	Name             string   `json:"n,omitempty"`
+	Server           string   `json:"h"`
+	Port             int      `json:"p"`
+	Key              string   `json:"k"`
+	TableType        string   `json:"a,omitempty"`
+	AEADMethod       string   `json:"e,omitempty"`
+	LocalPort        int      `json:"m,omitempty"`
+	PackedDownlink   bool     `json:"x,omitempty"`
+	CustomTable      string   `json:"t,omitempty"`
+	CustomTables     string   `json:"-"` // Comma-separated for the raw node editor.
+	DisableHTTPMask  bool     `json:"hd,omitempty"`
+	HTTPMaskMode     string   `json:"hm,omitempty"`
+	HTTPMaskTLS      bool     `json:"ht,omitempty"`
+	HTTPMaskHost     string   `json:"hh,omitempty"`
+	Multiplex        string   `json:"hx,omitempty"`
+	HTTPMaskPathRoot string   `json:"hy,omitempty"`
+	PaddingMin       int      `json:"padding-min"`
+	PaddingMax       int      `json:"padding-max"`
+	PaddingRate      *float64 `json:"padding-rate,omitempty"`
+	UDP              bool     `json:"udp,omitempty"`
+	TFO              bool     `json:"tfo,omitempty"`
+	MPTCP            bool     `json:"mptcp,omitempty"`
+	InterfaceName    string   `json:"interface-name,omitempty"`
+	RoutingMark      int      `json:"routing-mark,omitempty"`
+	IPVersion        string   `json:"ip-version,omitempty"`
+	DialerProxy      string   `json:"dialer-proxy,omitempty"`
 }
 
 type sudokuLinkFields Sudoku
@@ -108,6 +109,7 @@ type SudokuProxyOptions struct {
 	AEADMethod         string          `yaml:"aead-method,omitempty"`
 	PaddingMin         *int            `yaml:"padding-min,omitempty"`
 	PaddingMax         *int            `yaml:"padding-max,omitempty"`
+	PaddingRate        *float64        `yaml:"padding-rate,omitempty"`
 	TableType          string          `yaml:"table-type,omitempty"`
 	CustomTable        string          `yaml:"custom-table,omitempty"`
 	CustomTables       []string        `yaml:"custom-tables,omitempty"`
@@ -132,10 +134,20 @@ func (sudokuProtocol) decodeProxyYAML(value *yaml.Node, proxy *Proxy) error {
 }
 
 func (sudokuProtocol) encodeProxyYAML(proxy Proxy) any {
+	options := proxy.SudokuOptions
+	if options != nil && options.PaddingRate == nil {
+		// Keep the original range for older clients. v1.19.36 only accepts
+		// a single upper bound and always samples its padding starting at zero.
+		migrated := *options
+		_, maxPercent := legacySudokuPadding(options)
+		rate := float64(maxPercent) / 100
+		migrated.PaddingRate = &rate
+		options = &migrated
+	}
 	return struct {
 		proxyYAML           `yaml:",inline"`
 		*SudokuProxyOptions `yaml:",inline"`
-	}{proxyYAML(proxy), proxy.SudokuOptions}
+	}{proxyYAML(proxy), options}
 }
 
 func (sudokuProtocol) proxyYAMLFieldNames() map[string]struct{} {
@@ -149,7 +161,25 @@ func (sudokuProtocol) normalizeProxyForHash(proxy Proxy) Proxy {
 		return proxy
 	}
 	normalized := node.toProxy()
+	// Importing our dual-version YAML must match the original stored node,
+	// whether or not its effective rate was explicitly stored in the URL.
+	if node.PaddingRate != nil && *node.PaddingRate == float64(node.PaddingMax)/100 {
+		normalized.SudokuOptions.PaddingRate = nil
+	}
 	normalized.ClashExtra = proxy.ClashExtra
+	if node.PaddingRate != nil {
+		// Old databases stored this now-modeled option in ClashExtra.
+		if mapping := yamlMappingNode(&proxy.ClashExtra); mapping != nil {
+			for i := 0; i+1 < len(mapping.Content); i += 2 {
+				if mapping.Content[i].Value == "padding-rate" {
+					extra := *mapping
+					extra.Content = append(append([]*yaml.Node{}, mapping.Content[:i]...), mapping.Content[i+2:]...)
+					normalized.ClashExtra = extra
+					break
+				}
+			}
+		}
+	}
 	return normalized
 }
 
@@ -215,6 +245,9 @@ func (s *Sudoku) normalize() error {
 	if s.Port < 1 || s.Port > 65535 || strings.TrimSpace(s.Key) == "" {
 		return errors.New("Sudoku requires a valid server port and a client key")
 	}
+	if s.PaddingRate != nil && !(*s.PaddingRate >= 0 && *s.PaddingRate <= 1) {
+		return errors.New("Sudoku padding-rate must be between 0 and 1")
+	}
 	if s.PaddingMin < 0 || s.PaddingMax > 100 || s.PaddingMax < s.PaddingMin {
 		return errors.New("Sudoku padding must satisfy 0 <= padding-min <= padding-max <= 100")
 	}
@@ -267,7 +300,7 @@ func (s Sudoku) toProxy() Proxy {
 	return Proxy{
 		Name: s.Name, Type: "sudoku", Server: s.Server, Port: FlexPort(s.Port), Key: s.Key,
 		SudokuOptions: &SudokuProxyOptions{
-			AEADMethod: s.AEADMethod, TableType: s.TableType, PaddingMin: &s.PaddingMin, PaddingMax: &s.PaddingMax,
+			AEADMethod: s.AEADMethod, TableType: s.TableType, PaddingMin: &s.PaddingMin, PaddingMax: &s.PaddingMax, PaddingRate: s.PaddingRate,
 			EnablePureDownlink: &pureDownlink, CustomTable: s.CustomTable, CustomTables: splitSudokuTables(s.CustomTables),
 			Multiplex: s.Multiplex,
 			HTTPMask: &SudokuHTTPMask{
@@ -279,16 +312,33 @@ func (s Sudoku) toProxy() Proxy {
 	}
 }
 
+// legacySudokuPadding mirrors the v1.19.35 YAML defaults and its one-sided
+// clamp. A rate-only configuration has no legacy minimum to preserve.
+func legacySudokuPadding(options *SudokuProxyOptions) (int, int) {
+	if options.PaddingRate != nil && options.PaddingMin == nil && options.PaddingMax == nil {
+		return 0, int(*options.PaddingRate*100 + 0.5)
+	}
+	minPercent := sudoku.DerefInt(options.PaddingMin, 10)
+	maxPercent := sudoku.DerefInt(options.PaddingMax, 30)
+	switch {
+	case options.PaddingMin == nil && maxPercent < minPercent:
+		minPercent = maxPercent
+	case options.PaddingMax == nil && minPercent > maxPercent:
+		maxPercent = minPercent
+	}
+	return minPercent, maxPercent
+}
+
 func convertProxyToSudoku(proxy Proxy) Sudoku {
 	options := proxy.SudokuOptions
 	if options == nil {
 		options = &SudokuProxyOptions{}
 	}
 	defaults := sudoku.DefaultConfig()
-	paddingMin, paddingMax := sudoku.ResolvePadding(options.PaddingMin, options.PaddingMax, defaults.PaddingMin, defaults.PaddingMax)
+	paddingMin, paddingMax := legacySudokuPadding(options)
 	node := Sudoku{
 		Name: proxy.Name, Server: proxy.Server, Port: proxy.Port.Int(), Key: proxy.Key,
-		AEADMethod: options.AEADMethod, TableType: options.TableType, PaddingMin: paddingMin, PaddingMax: paddingMax,
+		AEADMethod: options.AEADMethod, TableType: options.TableType, PaddingMin: paddingMin, PaddingMax: paddingMax, PaddingRate: options.PaddingRate,
 		PackedDownlink: !sudoku.DerefBool(options.EnablePureDownlink, defaults.EnablePureDownlink),
 		CustomTable:    options.CustomTable, CustomTables: strings.Join(options.CustomTables, ", "),
 		DisableHTTPMask: !sudoku.DerefBool(options.HTTPMaskEnabled, !defaults.DisableHTTPMask),

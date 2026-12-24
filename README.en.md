@@ -184,9 +184,9 @@ in credentials; URI components are decoded once, including when links are re-exp
 
 | Client | Supported protocols |
 |:---|:---|
-| **v2ray** | base64 common format, without Clash/mihomo specific protocols such as Mieru, Snell, OpenVPN, and Sudoku |
+| **v2ray** | base64 common format, without Clash/mihomo specific protocols such as Mieru, Snell, OpenVPN, Sudoku, and NaiveProxy |
 | **URI** | Plain-text list of stored node links, one per line, built into SublinkPro |
-| **clash / mihomo** | ss, ssr, trojan, vmess, vless, hy, hy2, tuic, AnyTLS, Socks5, HTTP, HTTPS, Mieru, Snell, OpenVPN, Sudoku, [MASQUE](docs/user/features/subscription-share.md#masque-support) |
+| **clash / mihomo** | ss, ssr, trojan, vmess, vless, hy, hy2, tuic, AnyTLS, Socks5, HTTP, HTTPS, Mieru, Snell, OpenVPN, Sudoku, [MASQUE](docs/user/features/subscription-share.md#masque-support), NaiveProxy (Mihomo only) |
 | **surge** | ss, trojan, vmess, VLESS, hy2, tuic, AnyTLS, Snell |
 
 > VLESS and Trojan REALITY `spx` / `pqv` parameters are preserved through share links, field editing and Clash YAML import/export (`spider-x` / `mldsa65-verify`). Xray clients use the existing `v2ray` output. Execution requires a compatible core; Surge skips settings it cannot represent. See [REALITY compatibility](docs/user/features/subscription-share.md#vless-reality-compatibility). Mihomo VLESS REALITY MLKEM is enabled by default while preserving explicit source values; per-node overrides can enable or disable it. Other client outputs are unchanged.
@@ -195,6 +195,8 @@ in credentials; URI components are decoded once, including when links are re-exp
 > Mieru nodes can be imported from official standard (`mieru://`) and simple (`mierus://`) share links or Clash/mihomo YAML. Clash/mihomo subscriptions include Mieru nodes. See [Mieru compatibility](docs/user/features/subscription-share.md#mieru-output-notes).
 
 > Sudoku nodes can be imported from official `sudoku://` short links and Clash/mihomo YAML. Use a Mihomo-based client for exported Sudoku nodes. See [Sudoku support](docs/user/features/subscription-share.md#sudoku-support).
+
+> NaiveProxy supports `naive+https://`, `naive+quic://` and Mihomo YAML imports. Select `client=mihomo` (Mihomo ≥ 1.19.36) or URI for subscriptions. See [NaiveProxy support](docs/user/features/subscription-share.md#naiveproxy-support) for conversion limits.
 
 > [!NOTE]
 > Snell has native Clash/mihomo and Surge configuration output. SublinkPro uses its own editable link form for Snell, `snell://server:port?psk=xxx&version=3&obfs=http&obfs-host=xxx#name`, which appears in the URI output. The v2ray output skips Snell.

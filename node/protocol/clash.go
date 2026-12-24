@@ -199,6 +199,7 @@ type Proxy struct {
 
 	SudokuOptions *SudokuProxyOptions `yaml:"-" json:"-"`
 	MasqueOptions *MasqueProxyOptions `yaml:"-" json:"-"`
+	NaiveOptions  *NaiveProxyOptions  `yaml:"-" json:"-"`
 
 	// OpenVPN 特有字段
 	Proto                string            `yaml:"proto,omitempty"`                 // OpenVPN 传输协议 (tcp/udp)
@@ -439,6 +440,16 @@ func EncodeClash(urls []Urls, config OutputConfig) ([]byte, error) {
 			utils.Error("链接转换失败: %s", err.Error())
 			continue
 		}
+		if capability, ok := getProtocolByName(proxy.Type).(interface {
+			supportsClashBridgeClient(Proxy, OutputConfig) bool
+		}); ok &&
+			!capability.supportsClashBridgeClient(proxy, config) {
+			skipped[proxy.Name] = true
+			continue
+		}
+		if preparer, ok := getProtocolByName(proxy.Type).(interface{ prepareClashBridgeProxy(Proxy, string) Proxy }); ok {
+			proxy = preparer.prepareClashBridgeProxy(proxy, config.ClientTarget)
+		}
 		if !isValidClashTLSServerName(proxy.Sni) {
 			utils.Warn("跳过包含非法 SNI 的节点: %s (sni=%q)", proxy.Name, proxy.Sni)
 			skipped[proxy.Name] = true
@@ -456,7 +467,11 @@ func EncodeClash(urls []Urls, config OutputConfig) ([]byte, error) {
 	if config.ReplaceServerWithHost && len(config.HostMap) > 0 {
 		for i := range proxys {
 			if ip, exists := config.HostMap[proxys[i].Server]; exists {
-				proxys[i].Server = ip
+				if rewriter, ok := getProtocolByName(proxys[i].Type).(interface{ replaceProxyServer(Proxy, string) Proxy }); ok {
+					proxys[i] = rewriter.replaceProxyServer(proxys[i], ip)
+				} else {
+					proxys[i].Server = ip
+				}
 			}
 		}
 	}

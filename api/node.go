@@ -500,69 +500,84 @@ func NodeAdd(c *gin.Context) {
 		link = protocol.EncodeWireGuardURL(wg)
 	}
 
-	// 检测是否为 Clash YAML 配置格式
-	if strings.Contains(link, "proxies:") {
-		var clashConfig node.ClashConfig
+	// Structured node imports share the normal per-proxy validation and storage path.
+	var clashConfig node.ClashConfig
+	proxies, recognized, incomplete := protocol.DecodeStructuredProxyJSON([]byte(link))
+	if !recognized {
 		if err := yaml.Unmarshal([]byte(link), &clashConfig); err == nil && len(clashConfig.Proxies) > 0 {
-			// 成功解析为 Clash YAML 格式，处理每个代理节点
-			var addedCount, failedCount int
-			for _, proxy := range clashConfig.Proxies {
-				proxyLink := node.GenerateProxyLink(proxy)
-				if proxyLink == "" {
-					failedCount++
-					continue
-				}
-				clashExtra, extraErr := protocol.EncodeClashExtra(proxy)
-				if extraErr != nil {
-					utils.Warn("节点【%s】未知 Clash 属性序列化失败，跳过: %v", proxy.Name, extraErr)
-					failedCount++
-					continue
-				}
-				// 创建节点并添加；Clash YAML 中的备注由系统生成，重复时自动追加编号。
-				var n models.Node
-				n.Name = models.GenerateUniqueNodeName(proxy.Name, 0, nil)
-				n.NameMode = models.NodeNameModeLink
-				n.Link = proxyLink
-				n.MihomoRealityMLKEMSource = proxy.RealityMLKEM()
-				n.ClashExtra = clashExtra
-				n.LinkName = proxy.Name
-				n.LinkHost = proxy.Server
-				n.LinkPort = strconv.Itoa(proxy.Port.Int())
-				n.LinkAddress = proxy.Server + ":" + n.LinkPort
-				n.DialerProxyName, n.DialerProxyMode, n.DialerProxyNodeID = Node.DialerProxyName, Node.DialerProxyMode, Node.DialerProxyNodeID
-				n.Group = group
-				n.Protocol = protocol.GetProtocolFromLink(proxyLink)
+			proxies, recognized = clashConfig.Proxies, true
+		}
+	}
+	if recognized {
+		var addedCount, failedCount int
+		if incomplete {
+			failedCount++
+		}
+		for _, proxy := range proxies {
+			proxyLink := node.GenerateProxyLink(proxy)
+			if proxyLink == "" {
+				failedCount++
+				continue
+			}
+			identity, identityErr := protocol.ExtractLinkIdentity(proxyLink)
+			if identityErr != nil {
+				failedCount++
+				continue
+			}
+			clashExtra, extraErr := protocol.EncodeClashExtra(proxy)
+			if extraErr != nil {
+				utils.Warn("节点【%s】未知 Clash 属性序列化失败，跳过: %v", proxy.Name, extraErr)
+				failedCount++
+				continue
+			}
+			// 创建节点并添加；Clash YAML 中的备注由系统生成，重复时自动追加编号。
+			var n models.Node
+			n.Name = models.GenerateUniqueNodeName(identity.Name, 0, nil)
+			n.NameMode = models.NodeNameModeLink
+			n.Link = proxyLink
+			n.MihomoRealityMLKEMSource = proxy.RealityMLKEM()
+			n.ClashExtra = clashExtra
+			n.LinkName = identity.Name
+			n.LinkHost = identity.Host
+			n.LinkPort = identity.Port
+			n.LinkAddress = identity.Address
+			n.DialerProxyName, n.DialerProxyMode, n.DialerProxyNodeID = Node.DialerProxyName, Node.DialerProxyMode, Node.DialerProxyNodeID
+			n.Group = group
+			n.Protocol = protocol.GetProtocolFromLink(proxyLink)
 
-				// 生成 ContentHash
-				contentHash := protocol.GenerateProxyContentHash(proxy)
-				if contentHash != "" {
-					n.ContentHash = contentHash
-					// 检查是否已存在相同内容的节点（跨机场去重关闭时仅校验同来源）
-					if enableCrossDedup {
-						if _, exists := models.GetNodeByContentHash(contentHash); exists {
-							failedCount++
-							continue
-						}
-					} else if _, exists := models.GetNodeByContentHashAndSourceID(contentHash, 0); exists {
+			// 生成 ContentHash
+			contentHash := protocol.GenerateProxyContentHash(proxy)
+			if contentHash != "" {
+				n.ContentHash = contentHash
+				// 检查是否已存在相同内容的节点（跨机场去重关闭时仅校验同来源）
+				if enableCrossDedup {
+					if _, exists := models.GetNodeByContentHash(contentHash); exists {
 						failedCount++
 						continue
 					}
-				}
-
-				if err := n.Add(); err != nil {
+				} else if _, exists := models.GetNodeByContentHashAndSourceID(contentHash, 0); exists {
 					failedCount++
 					continue
 				}
-				addedCount++
 			}
 
-			if addedCount == 0 {
-				utils.FailWithMsg(c, "Clash YAML 解析成功但无法添加任何节点（可能全部重复或格式不支持）")
-				return
+			if err := n.Add(); err != nil {
+				failedCount++
+				continue
 			}
-			utils.OkWithMsg(c, "Clash YAML 导入完成，成功添加 "+strconv.Itoa(addedCount)+" 个节点")
+			addedCount++
+		}
+
+		if addedCount == 0 {
+			utils.FailWithMsg(c, "结构化配置中没有可添加节点（可能重复、无效或格式不支持）")
 			return
 		}
+		message := "配置导入完成，成功添加 " + strconv.Itoa(addedCount) + " 个节点"
+		if failedCount > 0 {
+			message += "，部分节点重复、无效或不支持"
+		}
+		utils.OkWithMsg(c, message)
+		return
 	}
 
 	if !strings.Contains(link, "://") {

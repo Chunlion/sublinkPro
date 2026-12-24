@@ -38,7 +38,7 @@ import useResolvedColorScheme from 'hooks/useResolvedColorScheme';
 
 // api
 import { parseNodeLink, updateNodeRawInfo } from '../../../api/nodes';
-import { buildFieldMetaMap, getFieldGroupKey } from '../../../utils/protocolPresentation';
+import { buildFieldMetaMap, getFieldGroupKey, getProtocolNoticeKeys } from '../../../utils/protocolPresentation';
 import { getNodeFieldControlSx, getNodeThemeTokens } from '../nodeTheme';
 import { withAlpha } from '../../../utils/colorUtils';
 
@@ -508,6 +508,11 @@ export default function NodeRawInfoEditor({ node, protocolMeta, onUpdate, showMe
         </Tooltip>
       </Stack>
 
+      {getProtocolNoticeKeys(node.Link, protocolMeta, editedFields).map((key) => (
+        <Alert key={key} severity="warning" variant="outlined" sx={{ mb: 1.5 }}>
+          {t(key)}
+        </Alert>
+      ))}
       {/* 字段分组展示 */}
       {Object.entries(groupedFields).map(([groupKey, fields]) => {
         const groupConfig = FIELD_GROUPS[groupKey] || { labelKey: 'nodes.rawInfo.groups.other', icon: <SettingsIcon fontSize="small" /> };

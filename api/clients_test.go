@@ -2015,6 +2015,8 @@ func TestResolveSubscriptionClientUserAgent(t *testing.T) {
 		{"mihomo/1.19", "", "mihomo"},
 		{"MiHoMo/1.19", "", "mihomo"},
 		{"ClashMeta/1.19", "", "clash"},
+		{"Clash.Meta/1.19", "", "clash"},
+		{"ClashGUI mihomo/1.19.36", "", "mihomo"},
 		{"Surge/5", "", "surge"},
 		{"mihomo/1.19", "?client=v2ray", "v2ray"},
 		{"mihomo/1.19", "?client=uri", "uri"},
