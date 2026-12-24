@@ -153,6 +153,7 @@ Matching marks appear in service order, joined by ` · ` by default. When nothin
 
 - To add a node, paste an official `sudoku://` short link or Clash/mihomo YAML containing a `type: sudoku` proxy. The raw node editor can change the endpoint, key, encoding and HTTPMask settings.
 - Clash/mihomo subscriptions export `type: sudoku` with the key, AEAD method, padding (including zero), downlink mode, table settings, multiplexing and HTTPMask options. UDP and chain proxy settings are applied during export. The built-in Mihomo adapter handles node testing. [Mihomo Sudoku options](https://wiki.metacubex.one/en/config/proxies/sudoku/)
+- Mihomo 1.19.36 uses `padding-rate` (0–1) for a range from zero to the configured upper bound. An explicit rate, including zero, takes precedence; otherwise, the legacy `padding-max` percentage is divided by 100. `padding-min` and `padding-max` are preserved for older clients, but a nonzero legacy lower bound cannot be reproduced by the new core.
 - Use a Mihomo-based client that supports Sudoku. The native v2ray and Surge subscription formats skip Sudoku nodes.
 - When SublinkPro stores a YAML import as `sudoku://`, it adds optional fields for Mihomo settings such as padding and `dialer-proxy`. Standalone Sudoku clients read the official short-link fields and apply their own defaults for settings outside that format. [Official short-link format](https://github.com/SUDOKU-ASCII/sudoku/blob/main/doc/README.md#short-link-format)
 
@@ -162,6 +163,29 @@ Matching marks appear in service order, joined by ` · ` by default. When nothin
 - `h2` and `h3` require at least one local tunnel address and can carry UDP when enabled. `h3-l4proxy` carries TCP and can omit local addresses. The default transport is `h3`. MASQUE uses the node's own UDP and server public-key verification settings. The `gvisor` IP stack requires a Mihomo build with `with_gvisor`. [Mihomo MASQUE options](https://wiki.metacubex.one/en/config/proxies/masque/)
 - YAML export through `client=clash` or `client=mihomo` preserves the keys, tunnel configuration, DNS, IP stack, congestion settings and applicable `dialer-proxy`. `client=uri` includes the node's share link with any SublinkPro extensions. The native v2ray and Surge outputs skip MASQUE. Both the link and YAML contain the client private key and should be handled as credentials.
 - Use credentials from an already registered device. The common link forms carry the private key in the userinfo or `privateKey` parameter, the server key in `publickey` or `publicKey`, and tunnel addresses in `address` or `ip` and `ipv6`. Links for known consumer WARP endpoints may omit the server public key. Supply the actual server public key for custom endpoints and use Mihomo YAML for its advanced options. Built-in connections check the server public key by default.
+
+## NaiveProxy Support
+
+Paste a `naive+https://user:pass@proxy.example.invalid:443#Name` or `naive+quic://` link in Node Management, or import a Mihomo YAML node:
+
+```yaml
+proxies:
+  - name: Naive demo
+    type: naive
+    server: proxy.example.invalid
+    port: 443
+    username: user
+    password: pass
+    protocol: https
+```
+
+- Ordinary `http://` and `https://` links remain HTTP proxies. SublinkPro also accepts `naive+http://` as an explicit extension for unencrypted HTTP transport; prefer HTTPS or QUIC.
+- Node Management accepts JSON Naive node objects/arrays and `proxies` or `outbounds` configurations: native fields or losslessly mappable sing-box fields. CA certificates must be inline, not file paths. Stash-specific YAML is not a supported import format.
+- Official Naive CLI JSON with both `listen` and `proxy` imports one proxy endpoint; e.g. `{"listen":"socks://127.0.0.1:1080","proxy":"https://user:pass@proxy.example.invalid:443"}`. Strings or single-entry arrays are accepted. HTTP, HTTPS and QUIC endpoints are supported, along with `insecure-concurrency`, `idle-timeout`, `tunnel-timeout` and `extra-headers`. The local listener is not created; chains and unsupported keys are rejected.
+- Select `client=mihomo` for native YAML. Naive requires Mihomo 1.19.36 or later. A User-Agent reporting an older exact Mihomo release skips Naive nodes; the raw editor preserves supported authentication, transport, TLS/ECH, UoT and connection options. UDP requires UoT and a compatible server. See [Mihomo Naive options](https://wiki.metacubex.one/en/config/proxies/naive/).
+- `client=uri` returns stored links with SublinkPro extension parameters. Other applications may not accept every extension. The native `clash`, `v2ray` and `surge` outputs skip Naive nodes.
+- With Sub-Store 2.45.0 or later configured and the target allowed, `clashmeta` / `clash-meta` preserves the supported Mihomo fields and `json` returns native node-field objects (not a sing-box config). sing-box 1.13+ with Naive support and Stash 5.2+ beta can receive compatible HTTPS/QUIC nodes. Those targets skip HTTP, mismatched UDP/UoT flags, custom timeouts, interface/routing/IP options, TFO/MPTCP, ECH DNS overrides and unknown extensions. Stash also skips inline CA, explicit concurrency, and ECH config. An unspecified UoT version is converted as version 1 (Mihomo's default). Older sidecar or client versions are not covered.
+- Links, YAML and JSON contain authentication credentials; treat them as secrets.
 
 ## Snell Output Notes
 

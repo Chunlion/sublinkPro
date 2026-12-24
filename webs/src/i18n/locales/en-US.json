@@ -2203,6 +2203,10 @@
     }
   },
   "nodes": {
+    "protocolNotices": {
+      "naiveCompatibility": "Select Mihomo (1.19.36+) or URI for NaiveProxy. Native Clash, V2ray and Surge skip this node. Sub-Store conversion requires a compatible target.",
+      "plaintext": "HTTP transport is not encrypted by TLS. Prefer HTTPS or QUIC."
+    },
     "dialer": {
       "source": "Dialer source",
       "inherit": "Inherit airport default",
@@ -2307,7 +2311,7 @@
       "editTitle": "Edit Node",
       "fields": {
         "link": "Node link",
-        "linkAddHelp": "Paste node share links (such as vmess://, vless://, or wireguard://), one per line. You can also paste the contents of a WireGuard .conf file with [Interface] and [Peer] sections or a Clash / Mihomo YAML file with a proxies: section. Import Base64 subscription URLs in Airport Management. Decode Base64 text before pasting the node links one per line.",
+        "linkAddHelp": "Paste node share links (such as vmess://, vless://, or wireguard://), one per line. You can also paste the contents of a WireGuard .conf file with [Interface] and [Peer] sections, a Clash / Mihomo YAML file with a proxies: section, or NaiveProxy JSON (node objects, arrays, proxies/outbounds configurations, or Naive CLI listen/proxy). Import Base64 subscription URLs in Airport Management. Decode Base64 text before pasting the node links one per line.",
         "linkEditHelp": "Paste a node share link or the contents of a WireGuard .conf file with [Interface] and [Peer] sections.",
         "remarkName": "Remark name",
         "remarkNameHelper": "Custom remarks are saved in the Name field and will not be overwritten by airport updates.",

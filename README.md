@@ -181,9 +181,9 @@ URI 各部分只解码一次，重新导出链接时也会保留其原始含义�
 
 | 客户端 | 支持协议 |
 |:---|:---|
-| **v2ray** | base64 通用格式（不输出 Clash/mihomo 专属协议，如 Mieru、Snell、OpenVPN、Sudoku） |
+| **v2ray** | base64 通用格式（不输出 Clash/mihomo 专属协议，如 Mieru、Snell、OpenVPN、Sudoku、NaiveProxy） |
 | **URI** | SublinkPro 内置的纯文本格式，逐行输出保存的节点链接 |
-| **clash / mihomo** | ss, ssr, trojan, vmess, vless, hy, hy2, tuic, AnyTLS, Socks5, HTTP, HTTPS, Mieru, Snell, OpenVPN, Sudoku, [MASQUE](docs/user/features/subscription-share.zh-CN.md#masque-支持) |
+| **clash / mihomo** | ss, ssr, trojan, vmess, vless, hy, hy2, tuic, AnyTLS, Socks5, HTTP, HTTPS, Mieru, Snell, OpenVPN, Sudoku, [MASQUE](docs/user/features/subscription-share.zh-CN.md#masque-支持)，NaiveProxy（仅 Mihomo） |
 | **surge** | ss, trojan, vmess, VLESS, hy2, tuic, AnyTLS, Snell |
 
 > VLESS、Trojan REALITY 的 `spx` / `pqv` 支持分享链接、字段编辑及 Clash YAML 导入导出（对应 `spider-x` / `mldsa65-verify`）；Xray 客户端使用现有 `v2ray` 输出。实际执行需要兼容内核；Surge 会跳过无法表达的配置。参见 [REALITY 兼容说明](docs/user/features/subscription-share.zh-CN.md#vless-reality-兼容说明)。 Mihomo 的 VLESS REALITY MLKEM 默认启用，保留显式源值；可在单节点原始信息中启用或禁用。其他客户端输出不变。
@@ -194,6 +194,8 @@ Hysteria2 端口跳跃支持 `hy2://password@server:24443-24543,25000` 和 `hy2:
 > Mieru 节点支持从官方标准分享链接（`mieru://`）、简单分享链接（`mierus://`）及 Clash/mihomo YAML 导入。Clash/mihomo 订阅可输出 Mieru 节点。参见 [Mieru 兼容说明](docs/user/features/subscription-share.zh-CN.md#mieru-输出说明)。
 
 > Sudoku 节点支持从官方 `sudoku://` 短链和 Clash/mihomo YAML 导入。请使用基于 Mihomo 的客户端加载导出的 Sudoku 节点。参见 [Sudoku 支持](docs/user/features/subscription-share.zh-CN.md#sudoku-支持)。
+
+> NaiveProxy 支持 `naive+https://`、`naive+quic://` 及 Mihomo YAML 导入；订阅请选择 `client=mihomo`（Mihomo ≥ 1.19.36）或 URI。兼容其他输出的限制见 [NaiveProxy 支持](docs/user/features/subscription-share.zh-CN.md#naiveproxy-支持)。
 
 > [!NOTE]
 > Snell 支持原生 Clash/mihomo 与 Surge 配置输出。SublinkPro 使用自有的可编辑链接格式 `snell://server:port?psk=xxx&version=3&obfs=http&obfs-host=xxx#name`，URI 输出会包含这种链接。v2ray 输出会跳过 Snell。

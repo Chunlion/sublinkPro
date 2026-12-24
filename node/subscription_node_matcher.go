@@ -432,7 +432,10 @@ func subscriptionNodeStableIdentityKey(link string) string {
 		return ""
 	}
 	protoName = strings.ToLower(strings.TrimSpace(firstNonEmpty(identity.Protocol, protoName)))
-	fieldPaths := subscriptionNodeStableIdentityFieldsByProtocol[protoName]
+	fieldPaths := protocol.StableIdentityFields(protoName)
+	if len(fieldPaths) == 0 {
+		fieldPaths = subscriptionNodeStableIdentityFieldsByProtocol[protoName]
+	}
 	if len(fieldPaths) == 0 || !subscriptionNodeHasRequiredStableIdentityFields(protoObj, protoName) {
 		return ""
 	}

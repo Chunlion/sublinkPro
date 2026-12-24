@@ -256,7 +256,7 @@ func resolveSubscriptionClient(c *gin.Context) string {
 	if userAgent == "" {
 		fmt.Println("User-Agent为空")
 	}
-	for _, client := range []string{"clash", "mihomo", "surge"} {
+	for _, client := range []string{"mihomo", "clash", "surge"} {
 		if strings.Contains(strings.ToLower(userAgent), strings.ToLower(client)) {
 			return client
 		}
@@ -830,7 +830,7 @@ func buildPreparedMihomoYAML(c *gin.Context, prepared preparedClientResponse) (m
 		// 默认
 		default:
 			clashExtra := ""
-			if preserveClashExtra {
+			if preserveClashExtra || protocol.PreserveClashBridgeExtra(v.Link) {
 				clashExtra = v.ClashExtra
 			}
 			urls = append(urls, protocol.Urls{
@@ -875,6 +875,8 @@ func buildPreparedMihomoYAML(c *gin.Context, prepared preparedClientResponse) (m
 		}
 	}
 
+	configs.ClientTarget = prepared.ClientType
+	configs.ClientUserAgent = c.GetHeader("User-Agent")
 	DecodeClash, err := protocol.EncodeClash(urls, configs)
 	if err != nil {
 		c.String(http.StatusBadGateway, "%s", err)
@@ -934,6 +936,10 @@ func renderPreparedConvertedClient(c *gin.Context, prepared preparedClientRespon
 	converted, err := client.Convert(c.Request.Context(), string(bridge.Body), prepared.ClientType)
 	if err != nil {
 		c.String(http.StatusBadGateway, "Sub-Store conversion failed: %s", err.Error())
+		return
+	}
+	if err := protocol.ValidateClashBridgeResult(bridge.Body, []byte(converted.Body)); err != nil {
+		c.String(http.StatusBadGateway, "%s", err)
 		return
 	}
 	switch prepared.ClientType {

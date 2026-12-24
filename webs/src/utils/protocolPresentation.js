@@ -15,7 +15,16 @@ const FALLBACK_PROTOCOL_META = [
   { name: 'wireguard', label: 'WireGuard', color: '#88171a', icon: 'W', prefixes: ['wg://', 'wireguard://'] },
   { name: 'openvpn', label: 'OpenVPN', color: '#ea7e20', icon: 'O', prefixes: ['openvpn://'] },
   { name: 'mieru', label: 'Mieru', color: '#5f6caf', icon: 'M', prefixes: ['mieru://', 'mierus://'] },
-  { name: 'naiveproxy', label: 'NaiveProxy', color: '#5d4037', icon: 'N', prefixes: ['naiveproxy://', 'naive://'] },
+  {
+    name: 'naive',
+    label: 'NaiveProxy',
+    color: '#5d4037',
+    icon: 'N',
+    prefixes: ['naive+https://', 'naive+quic://', 'naive+http://'],
+    noticeKey: 'nodes.protocolNotices.naiveCompatibility',
+    plaintextPrefixes: ['naive+http://'],
+    plaintextField: 'Protocol'
+  },
   { name: 'anytls', label: 'AnyTLS', color: '#20a84c', icon: 'A', prefixes: ['anytls://'] },
   { name: 'snell', label: 'Snell', color: '#00897b', icon: 'S', prefixes: ['snell://'] },
   { name: 'socks5', label: 'SOCKS5', color: '#116ea4', icon: 'S', prefixes: ['socks5://'] },
@@ -55,7 +64,7 @@ const getMetaPrefixes = (meta = {}) => {
   }
 
   const normalizedName = normalizeProtocolName(meta.name);
-  if (normalizedName) {
+  if (normalizedName && !(Array.isArray(meta.prefixes) && meta.prefixes.length)) {
     explicitPrefixes.push(`${normalizedName}://`);
   }
 
@@ -72,7 +81,9 @@ const buildProtocolEntry = (meta = {}) => {
     label,
     color: meta.color || DEFAULT_PROTOCOL_COLOR,
     icon,
-    prefixes: getMetaPrefixes(meta)
+    prefixes: getMetaPrefixes(meta),
+    ...(meta.noticeKey ? { noticeKey: meta.noticeKey } : {}),
+    ...(meta.plaintextPrefixes ? { plaintextPrefixes: meta.plaintextPrefixes, plaintextField: meta.plaintextField } : {})
   };
 };
 
@@ -152,6 +163,27 @@ export const resolveProtocolPresentationFromLink = (link, protocolMeta = []) => 
     icon: '?',
     prefixes: []
   };
+};
+
+// The same registered link families are used by import and the field editor. Do
+// not infer a proxy type from ordinary https:// or from an unsupported bare scheme.
+export const getProtocolNoticeKeys = (linkText, protocolMeta = [], fields) => {
+  const links = typeof linkText === 'string' ? linkText.split(/[\r\n]+|,\s*(?=[a-z][a-z0-9+.-]*:\/\/)/i) : [];
+  const entries = buildProtocolEntries(protocolMeta).filter((entry) => entry.noticeKey);
+  return uniqueValues(
+    links.flatMap((link) => {
+      const normalizedLink = link.trim().toLowerCase();
+      const presentation = entries.find((entry) => entry.prefixes.some((prefix) => normalizedLink.startsWith(prefix)));
+      if (!presentation) return [];
+      const notices = [presentation.noticeKey];
+      const plaintext =
+        fields && presentation.plaintextField && Object.hasOwn(fields, presentation.plaintextField)
+          ? fields[presentation.plaintextField] === 'http'
+          : presentation.plaintextPrefixes?.some((prefix) => normalizedLink.startsWith(prefix));
+      if (plaintext) notices.push('nodes.protocolNotices.plaintext');
+      return notices;
+    })
+  );
 };
 
 export const getProtocolGradient = (protocolName, protocolMeta = [], fallbackGradient = DEFAULT_PROTOCOL_GRADIENT) => {

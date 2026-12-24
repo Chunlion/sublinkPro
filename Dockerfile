@@ -34,7 +34,12 @@ ARG VERSION=custom
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     printf '%s\n' "$VERSION" > VERSION && \
-    CGO_ENABLED=0 go build -tags=prod -ldflags="-s -w" -o sublinkPro
+    CGO_ENABLED=0 go build -tags=prod -ldflags="-s -w" -o sublinkPro && \
+    naive="$(go list -m -f '{{.Dir}}' github.com/metacubex/naiveproxy-go)" && \
+    mihomo="$(go list -m -f '{{.Dir}}' github.com/metacubex/mihomo)" && \
+    mkdir -p /notices/naiveproxy-go /notices/mihomo && \
+    cp LICENSE /notices/LICENSE && cp "$mihomo/LICENSE" /notices/mihomo/ && \
+    cp -R "$naive/LICENSE" "$naive/licenses" /notices/naiveproxy-go/
 
 
 # 3. 运行镜像
@@ -89,6 +94,7 @@ RUN apk add --no-cache tzdata ca-certificates curl postgresql-client mariadb-cli
 RUN mkdir -p /app/db /app/logs /app/template /app/backups && chmod 777 /app/db /app/logs /app/template && chmod 1777 /app/backups
 
 COPY --from=backend-builder /app/sublinkPro /app/sublinkPro
+COPY --from=backend-builder /notices/ /usr/share/licenses/sublinkpro/
 
 
 EXPOSE 8000

@@ -3,6 +3,9 @@ package protocol
 // OutputConfig 订阅输出配置
 // 控制 Clash/Surge 等客户端配置的生成参数
 type OutputConfig struct {
+	ClientTarget    string `json:"-"` // final output target; controls registered protocol-specific compatibility
+	ClientUserAgent string `json:"-"`
+
 	Clash                 string             `json:"clash"`                 // Clash 模板路径或 URL
 	Surge                 string             `json:"surge"`                 // Surge 模板路径或 URL
 	Udp                   bool               `json:"udp"`                   // 是否启用 UDP

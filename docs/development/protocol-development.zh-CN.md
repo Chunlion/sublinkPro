@@ -55,6 +55,7 @@
 | Hysteria 2 · [hy2.go](../../node/protocol/hy2.go) | `hysteria2://`、`hy2://` | [Hysteria 2 协议](https://v2.hysteria.network/docs/developers/Protocol/) · [Hysteria 2 URI](https://v2.hysteria.network/docs/developers/URI-Scheme/) |
 | MASQUE · [masque.go](../../node/protocol/masque.go) | 兼容的 `masque://` 链接及本项目扩展 | [CONNECT-UDP，RFC 9298](https://datatracker.ietf.org/doc/html/rfc9298) · [CONNECT-IP，RFC 9484](https://datatracker.ietf.org/doc/html/rfc9484) · [mihomo MASQUE 字段](https://wiki.metacubex.one/en/config/proxies/masque/) |
 | Mieru · [mieru.go](../../node/protocol/mieru.go) | `mieru://`、`mierus://` | [Mieru 协议](https://github.com/enfein/mieru/blob/main/docs/protocol.md) · [Mieru 配置分享](https://github.com/enfein/mieru/blob/main/docs/client-install.md#sharing-client-settings) · [mihomo Mieru 字段](https://wiki.metacubex.one/en/config/proxies/mieru/) |
+| NaiveProxy · [naive.go](../../node/protocol/naive.go) | `naive+https://`、`naive+quic://`、显式 `naive+http://` 扩展 | [NaiveProxy 用法](https://github.com/klzgrad/naiveproxy/blob/master/USAGE.txt) · [分享链接提案](https://github.com/klzgrad/naiveproxy/issues/86) · [Mihomo Naive 字段](https://wiki.metacubex.one/config/proxies/naive/) · [sing-box Naive 出站](https://sing-box.sagernet.org/configuration/outbound/naive/) |
 | OpenVPN · [openvpn.go](../../node/protocol/openvpn.go) | 项目内部 `openvpn://` | [OpenVPN 手册](https://openvpn.net/community-docs/community-articles/openvpn-2-6-manual/) · [mihomo OpenVPN 字段](https://wiki.metacubex.one/en/config/proxies/openvpn/) |
 | Shadowsocks · [ss.go](../../node/protocol/ss.go) | `ss://` | [Shadowsocks SIP002 URI](https://shadowsocks.org/doc/sip002.html) · [SIP022 AEAD-2022](https://shadowsocks.org/doc/sip022.html) |
 | ShadowsocksR · [ssr.go](../../node/protocol/ssr.go) | 旧版 `ssr://` | [ShadowsocksR 实现](https://github.com/shadowsocksrr/shadowsocksr) · [mihomo ShadowsocksR 字段](https://wiki.metacubex.one/en/config/proxies/ssr/) |
@@ -86,6 +87,7 @@
 | `shadowrocket` | Sub-Store 转换为 Shadowrocket 格式，语法需用目标版本实测。 | [Shadowrocket 开发者的 App Store 页面](https://apps.apple.com/us/app/shadowrocket/id932747118) |
 | `quanx` | Sub-Store 的 Quantumult X `QX` 目标。 | [Quantumult X 官方示例配置](https://github.com/crossutility/Quantumult-X/blob/master/sample.conf) |
 | `sing-box` | Sub-Store 的 sing-box 目标。 | [sing-box 出站字段](https://sing-box.sagernet.org/en/docs/configuration/outbound/) |
+| `clashmeta`、`clash-meta` | Sub-Store ClashMeta 目标（需启用 sidecar 并允许对应目标）。 | [Mihomo 代理字段](https://wiki.metacubex.one/config/proxies/) |
 | `json` | Sub-Store 通用 JSON 目标。 | [Sub-Store 上游项目](https://github.com/sub-store-org/Sub-Store) |
 
 Sub-Store 需要启用 sidecar 并允许相应输出目标。SublinkPro 将桥接 YAML 交给 sidecar 转换节点，完整模板的规则、策略组和 DNS 配置不在转换范围内。用目标客户端验证转换结果。 [Sub-Store 配置](../user/configuration.zh-CN.md#sub-store-sidecar-转换) · [项目订阅输出格式](../user/features/subscription-share.zh-CN.md#订阅输出格式)

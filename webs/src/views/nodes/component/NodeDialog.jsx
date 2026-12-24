@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next';
 // project imports
 import { TextBlockEditor } from 'components/CodeEditor';
 import NodeDialerFields from './NodeDialerFields';
+import { getProtocolNoticeKeys } from 'utils/protocolPresentation';
 import { getNodeColorChipSx, getNodeDialogPaperSx, getNodeFieldControlSx, getNodeThemeTokens } from '../nodeTheme';
 
 /**
@@ -70,6 +71,11 @@ export default function NodeDialog({
               value={nodeForm.link}
               onChange={(link) => setNodeForm({ ...nodeForm, link })}
             />
+            {getProtocolNoticeKeys(nodeForm.link).map((key) => (
+              <Alert key={key} severity="warning" variant="outlined" role="note">
+                {t(key)}
+              </Alert>
+            ))}
           </Stack>
           {isEdit && (
             <Stack spacing={1.5}>
