@@ -8,7 +8,6 @@ import useMediaQuery from '@mui/material/useMediaQuery';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import IconButton from '@mui/material/IconButton';
 import Snackbar from '@mui/material/Snackbar';
 import Stack from '@mui/material/Stack';
 import Tooltip from '@mui/material/Tooltip';
@@ -16,12 +15,12 @@ import Tooltip from '@mui/material/Tooltip';
 // icons
 import AddIcon from '@mui/icons-material/Add';
 import FlightIcon from '@mui/icons-material/Flight';
-import RefreshIcon from '@mui/icons-material/Refresh';
 import SettingsIcon from '@mui/icons-material/Settings';
 import SpeedIcon from '@mui/icons-material/Speed';
 
 // project imports
 import MainCard from 'ui-component/cards/MainCard';
+import RefreshButton from 'components/RefreshButton';
 import TaskProgressPanel from 'components/TaskProgressPanel';
 import { useTaskProgress } from 'contexts/TaskProgressContext';
 import ConfirmDialog from 'components/ConfirmDialog';
@@ -48,6 +47,7 @@ import {
   batchUpdateNodeCountry,
   getProtocolUIMeta
 } from 'api/nodes';
+import { getAirport } from 'api/airports';
 import { getNodeCheckMeta } from 'api/nodeCheck';
 import { getTags, batchSetNodeTags, batchRemoveNodeTags } from 'api/tags';
 
@@ -164,6 +164,7 @@ export default function NodeList() {
   const [nodeDialogOpen, setNodeDialogOpen] = useState(false);
   const [isEditNode, setIsEditNode] = useState(false);
   const [currentNode, setCurrentNode] = useState(null);
+  const [dialerAirport, setDialerAirport] = useState(null);
   const [nodeForm, setNodeForm] = useState({
     name: '',
     nameMode: 'link',
@@ -269,6 +270,7 @@ export default function NodeList() {
 
   // 代理节点选择 - 从后端获取的完整节点列表
   const [proxyNodeOptions, setProxyNodeOptions] = useState([]);
+  const proxyNodeSearchRef = useRef({ query: null, requestId: 0 });
   const [loadingProxyNodes, setLoadingProxyNodes] = useState(false);
 
   // 批量修改分组
@@ -277,7 +279,7 @@ export default function NodeList() {
 
   // 批量修改前置代理
   const [batchDialerProxyDialogOpen, setBatchDialerProxyDialogOpen] = useState(false);
-  const [batchDialerProxyValue, setBatchDialerProxyValue] = useState('');
+  const [batchDialerProxyValue, setBatchDialerProxyValue] = useState({});
 
   // 批量修改来源
   const [batchSourceDialogOpen, setBatchSourceDialogOpen] = useState(false);
@@ -372,19 +374,46 @@ export default function NodeList() {
     [t]
   );
 
-  // 获取代理节点选项（用于订阅下载代理选择）
+  // 前置代理支持分页搜索；清空搜索重新加载默认页，旧响应不能覆盖新结果。
   const fetchProxyNodes = useCallback(async (search = '') => {
-    if (!search && proxyNodeOptions.length > 0) return; // 已加载过则不重复加载
+    if (proxyNodeSearchRef.current.query === search) return;
+    const requestId = proxyNodeSearchRef.current.requestId + 1;
+    proxyNodeSearchRef.current = { query: search, requestId };
     setLoadingProxyNodes(true);
     try {
       const response = await getNodes({ page: 1, pageSize: 200, search });
-      setProxyNodeOptions(response.data?.items || response.data || []);
+      if (requestId === proxyNodeSearchRef.current.requestId) {
+        setProxyNodeOptions(response.data?.items || response.data || []);
+      }
     } catch (error) {
+      if (requestId === proxyNodeSearchRef.current.requestId) proxyNodeSearchRef.current.query = null;
       console.error('获取代理节点列表失败:', error);
     } finally {
-      setLoadingProxyNodes(false);
+      if (requestId === proxyNodeSearchRef.current.requestId) setLoadingProxyNodes(false);
     }
-  }, [proxyNodeOptions.length]);
+  }, []);
+
+  const hasConfiguredDialer = Boolean(currentNode?.DialerProxyName || currentNode?.DialerProxyNodeID || dialerAirport?.testDialerNodeId);
+  useEffect(() => {
+    if (nodeDialogOpen && hasConfiguredDialer) fetchProxyNodes();
+  }, [nodeDialogOpen, hasConfiguredDialer, fetchProxyNodes]);
+
+  useEffect(() => {
+    if (!nodeDialogOpen) return;
+    const airportId = currentNode?.SourceID;
+    if (!airportId) return;
+    let active = true;
+    getAirport(airportId)
+      .then((response) => {
+        if (active) setDialerAirport(response.data);
+      })
+      .catch(() => {
+        if (active) setDialerAirport(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [nodeDialogOpen, currentNode?.SourceID]);
 
   // 初始化加载
   useEffect(() => {
@@ -694,6 +723,7 @@ export default function NodeList() {
   const handleEditNode = (node) => {
     setIsEditNode(true);
     setCurrentNode(node);
+    setDialerAirport(null);
     // 解析节点的标签，将字符串转换为标签对象数组
     let nodeTags = [];
     if (node.Tags) {
@@ -710,6 +740,8 @@ export default function NodeList() {
       nameMode: node.NameMode || 'link',
       link: node.Link?.split(',').join('\n') || '',
       dialerProxyName: node.DialerProxyName || '',
+      dialerProxyNodeId: node.DialerProxyNodeID || 0,
+      dialerProxyMode: node.DialerProxyMode || '',
       group: node.Group || '',
       mergeMode: '1',
       tags: nodeTags
@@ -841,7 +873,7 @@ export default function NodeList() {
       showMessage(t('nodes.page.messages.selectModifyRequired'), 'warning');
       return;
     }
-    setBatchDialerProxyValue('');
+    setBatchDialerProxyValue({});
     fetchProxyNodes();
     setBatchDialerProxyDialogOpen(true);
   };
@@ -849,7 +881,8 @@ export default function NodeList() {
   const handleSubmitBatchDialerProxy = async () => {
     try {
       const ids = selectedNodes.map((node) => node.ID);
-      await batchUpdateNodeDialerProxy(ids, batchDialerProxyValue);
+      const { dialerProxyMode, dialerProxyName = '', dialerProxyNodeId = 0 } = batchDialerProxyValue;
+      await batchUpdateNodeDialerProxy(ids, { dialerProxyMode: dialerProxyMode || undefined, dialerProxyName, dialerProxyNodeId });
       showMessage(t('nodes.page.messages.batchDialerProxySuccess', { count: selectedNodes.length }));
       setSelectedNodes([]);
       setBatchDialerProxyDialogOpen(false);
@@ -994,6 +1027,21 @@ export default function NodeList() {
 
     // 提取标签名称
     const tagNames = (nodeForm.tags || []).map((t) => t.name || t).join(',');
+    const dialer = nodeForm.dialerChanged
+      ? {
+          dialerProxyName: nodeForm.dialerProxyName.trim(),
+          dialerProxyNodeId: nodeForm.dialerProxyNodeId || 0,
+          dialerProxyMode: nodeForm.dialerProxyMode
+        }
+      : {};
+    if (dialer.dialerProxyMode === 'test_only' && !dialer.dialerProxyNodeId) {
+      showMessage(t('nodes.dialer.nodeOnly'), 'warning');
+      return;
+    }
+    if (['shared', 'group'].includes(dialer.dialerProxyMode) && !dialer.dialerProxyNodeId && !dialer.dialerProxyName) {
+      showMessage(t('nodes.dialer.nodeOrGroup'), 'warning');
+      return;
+    }
 
     try {
       if (isEditNode) {
@@ -1005,7 +1053,7 @@ export default function NodeList() {
           link: processedLink,
           name: nodeForm.name.trim(),
           nameMode: nodeForm.nameMode || 'link',
-          dialerProxyName: nodeForm.dialerProxyName.trim(),
+          ...dialer,
           group: nodeForm.group.trim(),
           tags: tagNames
         });
@@ -1020,7 +1068,7 @@ export default function NodeList() {
             const res = await addNodes({
               link,
               name: '',
-              dialerProxyName: nodeForm.dialerProxyName.trim(),
+              ...dialer,
               group: nodeForm.group.trim(),
               tags: tagNames
             });
@@ -1193,87 +1241,39 @@ export default function NodeList() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const checkActions = (
+    <>
+      <Button size="small" variant="outlined" startIcon={<FlightIcon />} onClick={() => navigate('/subscription/airports')}>
+        {t(matchDownMd ? 'nodes.page.actions.airportsShort' : 'nodes.page.actions.airports')}
+      </Button>
+      <Button size="small" variant="outlined" color="info" startIcon={<SettingsIcon />} onClick={handleOpenSpeedTest}>
+        {t('nodes.page.actions.checkSettings')}
+      </Button>
+      <Button size="small" variant="outlined" startIcon={<SpeedIcon />} onClick={handleBatchSpeedTest}>
+        {t('nodes.page.actions.batchCheck')}
+      </Button>
+    </>
+  );
+
   return (
     <MainCard
       title={t('nodes.page.title')}
       secondary={
-        matchDownMd ? (
-          <Tooltip title={t('nodes.page.actions.addMore')}>
-            <Button variant="contained" startIcon={<AddIcon />} onClick={handleAddNode}>
-              {t('common.add')}
+        <>
+          {!matchDownMd && checkActions}
+          <Tooltip title={matchDownMd ? t('nodes.page.actions.addMore') : ''}>
+            <Button variant="contained" size={matchDownMd ? 'small' : 'medium'} startIcon={<AddIcon />} onClick={handleAddNode}>
+              {t(matchDownMd ? 'common.add' : 'nodes.page.actions.addNode')}
             </Button>
           </Tooltip>
-        ) : (
-          <Stack direction="row" spacing={1}>
-            <Button variant="contained" startIcon={<AddIcon />} onClick={handleAddNode}>
-              {t('nodes.page.actions.addNode')}
-            </Button>
-            <Button variant="outlined" color="primary" startIcon={<FlightIcon />} onClick={() => navigate('/subscription/airports')}>
-              {t('nodes.page.actions.airports')}
-            </Button>
-            <Button variant="outlined" color="info" startIcon={<SettingsIcon />} onClick={handleOpenSpeedTest}>
-              {t('nodes.page.actions.checkSettings')}
-            </Button>
-            <Button variant="outlined" startIcon={<SpeedIcon />} onClick={handleBatchSpeedTest}>
-              {t('nodes.page.actions.batchCheck')}
-            </Button>
-            <IconButton onClick={handleRefresh} disabled={loading}>
-              <RefreshIcon
-                sx={
-                  loading
-                    ? {
-                        animation: 'spin 1s linear infinite',
-                        '@keyframes spin': { from: { transform: 'rotate(0deg)' }, to: { transform: 'rotate(360deg)' } }
-                      }
-                    : {}
-                }
-              />
-            </IconButton>
-          </Stack>
-        )
+          <RefreshButton loading={loading} onClick={handleRefresh} />
+        </>
       }
     >
-      {/* 任务进度显示 */}
       <TaskProgressPanel />
-
-      {/* 移动端顶部额外按钮栏 */}
       {matchDownMd && (
-        <Stack direction="row" spacing={1} sx={{ mb: 2, overflowX: 'auto', pb: 1 }} className="hide-scrollbar">
-          <Button
-            size="small"
-            variant="outlined"
-            color="primary"
-            startIcon={<FlightIcon />}
-            onClick={() => navigate('/subscription/airports')}
-            sx={{ whiteSpace: 'nowrap' }}
-          >
-            {t('nodes.page.actions.airportsShort')}
-          </Button>
-          <Button
-            size="small"
-            variant="outlined"
-            color="info"
-            startIcon={<SettingsIcon />}
-            onClick={handleOpenSpeedTest}
-            sx={{ whiteSpace: 'nowrap' }}
-          >
-            {t('nodes.page.actions.checkSettings')}
-          </Button>
-          <Button size="small" variant="outlined" startIcon={<SpeedIcon />} onClick={handleBatchSpeedTest} sx={{ whiteSpace: 'nowrap' }}>
-            {t('nodes.page.actions.batchCheck')}
-          </Button>
-          <IconButton size="small" onClick={handleRefresh} disabled={loading}>
-            <RefreshIcon
-              sx={
-                loading
-                  ? {
-                      animation: 'spin 1s linear infinite',
-                      '@keyframes spin': { from: { transform: 'rotate(0deg)' }, to: { transform: 'rotate(360deg)' } }
-                    }
-                  : {}
-              }
-            />
-          </IconButton>
+        <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mb: 2 }}>
+          {checkActions}
         </Stack>
       )}
 
@@ -1418,6 +1418,8 @@ export default function NodeList() {
         onClose={() => setNodeDialogOpen(false)}
         onSubmit={handleSubmitNode}
         onFetchProxyNodes={fetchProxyNodes}
+        airport={currentNode?.SourceID ? dialerAirport || { id: currentNode.SourceID } : null}
+        nodeId={currentNode?.ID}
       />
 
       {/* 测速设置对话框 */}

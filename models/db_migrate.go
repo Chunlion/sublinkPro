@@ -216,24 +216,13 @@ func upgradeMieruNodeLinks(db *gorm.DB) error {
 	})
 }
 
-// RunMigrations 执行所有数据库迁移
-// 此函数必须在 database.Init() 之后调用
-func RunMigrations() error {
-	db := database.DB
-	if db == nil {
-		return fmt.Errorf("数据库未初始化，无法执行迁移")
-	}
+type baseTable struct {
+	name  string
+	model any
+}
 
-	// 检查是否已经初始化
-	if database.IsInitialized {
-		utils.Info("数据库已经初始化，无需重复初始化")
-		return nil
-	}
-
-	baseTables := []struct {
-		name  string
-		model any
-	}{
+func baseTables() []baseTable {
+	return []baseTable{
 		{name: "User", model: &User{}},
 		{name: "MFALoginChallenge", model: &MFALoginChallenge{}},
 		{name: "UserPasskey", model: &UserPasskey{}},
@@ -242,6 +231,11 @@ func RunMigrations() error {
 		{name: "Node", model: &Node{}},
 		{name: "SubLogs", model: &SubLogs{}},
 		{name: "AccessKey", model: &AccessKey{}},
+		{name: "MCPKey", model: &MCPKey{}},
+		{name: "MCPOAuthClient", model: &MCPOAuthClient{}},
+		{name: "MCPConsent", model: &MCPConsent{}},
+		{name: "MCPOAuthGrant", model: &MCPOAuthGrant{}},
+		{name: "MCPOAuthToken", model: &MCPOAuthToken{}},
 		{name: "SystemSetting", model: &SystemSetting{}},
 		{name: "Webhook", model: &Webhook{}},
 		{name: "Script", model: &Script{}},
@@ -265,8 +259,42 @@ func RunMigrations() error {
 		{name: "CountryRule", model: &CountryRule{}},
 		{name: "RuleProvider", model: &RuleProvider{}},
 	}
+}
 
-	for _, table := range baseTables {
+// SnapshotModels lists application tables, including the join table and migration history.
+func SnapshotModels() []any {
+	tables := baseTables()
+	models := make([]any, 0, len(tables)+2)
+	for _, table := range tables {
+		models = append(models, table.model)
+	}
+	return append(models, &SubcriptionNode{}, &database.Migration{})
+}
+
+func migrateNodeDialerModes(db *gorm.DB) error {
+	// AutoMigrate fills a newly added column with inherit. A populated name
+	// on such a row is the prior setting and must continue to act as a default.
+	const hasName = "TRIM(COALESCE(dialer_proxy_name, '')) <> ''"
+	return db.Model(&Node{}).
+		Where("dialer_proxy_mode IS NULL OR dialer_proxy_mode = '' OR (dialer_proxy_mode = ? AND "+hasName+")", NodeDialerInherit).
+		UpdateColumn("dialer_proxy_mode", gorm.Expr("CASE WHEN "+hasName+" THEN ? ELSE ? END", NodeDialerShared, NodeDialerInherit)).Error
+}
+
+// RunMigrations 执行所有数据库迁移
+// 此函数必须在 database.Init() 之后调用
+func RunMigrations() error {
+	db := database.DB
+	if db == nil {
+		return fmt.Errorf("数据库未初始化，无法执行迁移")
+	}
+
+	// 检查是否已经初始化
+	if database.IsInitialized {
+		utils.Info("数据库已经初始化，无需重复初始化")
+		return nil
+	}
+
+	for _, table := range baseTables() {
 		if err := db.AutoMigrate(table.model); err != nil {
 			utils.Error("基础数据表%s迁移失败: %v", table.name, err)
 			return fmt.Errorf("基础数据表%s迁移失败: %w", table.name, err)
@@ -1232,6 +1260,11 @@ DIRECT = direct
 		return upgradeMieruNodeLinks(db)
 	}); err != nil {
 		utils.Error("执行迁移 0038_migrate_mieru_node_links 失败: %v", err)
+	}
+	if err := database.RunCustomMigration("0039_backfill_node_dialer_modes", func() error {
+		return migrateNodeDialerModes(db)
+	}); err != nil {
+		return fmt.Errorf("迁移节点前置代理用途失败: %w", err)
 	}
 
 	// 0023_normalize_subscription_share_timestamps - 清理分享表中的零时间/无效时间占位

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -13,9 +14,10 @@ import (
 )
 
 const (
-	settingRoutingProfiles = "socks5_routing_profiles"
-	defaultProfileID       = "default"
-	maxRoutingProfiles     = 64
+	settingRoutingProfiles          = "socks5_routing_profiles"
+	defaultProfileID                = "default"
+	maxRoutingProfiles              = 64
+	stickySessionModeProfileAccount = "profile_account"
 )
 
 var (
@@ -39,6 +41,7 @@ type RoutingProfile struct {
 	CandidateCountries      []string `json:"candidateCountries"`
 	CandidateTags           []string `json:"candidateTags"`
 	StickySessionEnabled    bool     `json:"stickySessionEnabled"`
+	StickySessionMode       string   `json:"stickySessionMode"`
 	StickySessionTTLSeconds int      `json:"stickySessionTtlSeconds"`
 	IsDefault               bool     `json:"isDefault"`
 	CandidateCount          int      `json:"candidateCount"`
@@ -79,9 +82,12 @@ func parseRoutingUsername(baseUsername, supplied string) (profileID, account str
 	return profileID, account, true, true
 }
 
-func routingProfileStickyKey(profile RoutingProfile, cfg Config, identity routingIdentity, clientAddress string) string {
+func routingProfileStickyKey(profile RoutingProfile, cfg Config, identity routingIdentity, clientAddress, host string) string {
 	if !cfg.StickySessionEnabled || cfg.Selection == "specific" {
 		return ""
+	}
+	if cfg.StickySessionMode == stickySessionModeTargetHost {
+		return targetHostStickyKey(profile.ID, host)
 	}
 	if identity.Account != "" {
 		return "profile:" + profile.ID + ":account:" + identity.Account
@@ -109,7 +115,8 @@ func defaultRoutingProfile(cfg Config) RoutingProfile {
 		CandidateGroups: append([]string{}, cfg.CandidateGroups...), CandidateSources: append([]string{}, cfg.CandidateSources...),
 		CandidateProtocols: append([]string{}, cfg.CandidateProtocols...), CandidateCountries: append([]string{}, cfg.CandidateCountries...),
 		CandidateTags:        append([]string{}, cfg.CandidateTags...),
-		StickySessionEnabled: cfg.StickySessionEnabled, StickySessionTTLSeconds: cfg.StickySessionTTLSeconds, IsDefault: true,
+		StickySessionEnabled: cfg.StickySessionEnabled, StickySessionMode: cfg.StickySessionMode,
+		StickySessionTTLSeconds: cfg.StickySessionTTLSeconds, IsDefault: true,
 	}
 }
 
@@ -133,6 +140,14 @@ func normalizeRoutingProfile(base Config, profile RoutingProfile) (RoutingProfil
 	}
 	if profile.DialTimeoutSeconds == 0 {
 		profile.DialTimeoutSeconds = base.DialTimeoutSeconds
+	}
+	profile.StickySessionMode = strings.ToLower(strings.TrimSpace(profile.StickySessionMode))
+	switch profile.StickySessionMode {
+	case "":
+		profile.StickySessionMode = stickySessionModeProfileAccount
+	case stickySessionModeProfileAccount, stickySessionModeTargetHost:
+	default:
+		return profile, errors.New("SOCKS5 custom profile sticky session mode must be profile_account or target_host")
 	}
 	if profile.StickySessionTTLSeconds == 0 {
 		profile.StickySessionTTLSeconds = base.StickySessionTTLSeconds
@@ -172,6 +187,10 @@ func (profile RoutingProfile) apply(base Config) Config {
 	cfg.CandidateCountries = append([]string{}, profile.CandidateCountries...)
 	cfg.CandidateTags = append([]string{}, profile.CandidateTags...)
 	cfg.StickySessionEnabled = profile.StickySessionEnabled
+	cfg.StickySessionMode = defaultStickySessionMode
+	if profile.StickySessionMode == stickySessionModeTargetHost {
+		cfg.StickySessionMode = stickySessionModeTargetHost
+	}
 	cfg.StickySessionTTLSeconds = profile.StickySessionTTLSeconds
 	return cfg
 }
@@ -229,39 +248,23 @@ func ListRoutingProfiles(base Config) ([]RoutingProfile, error) {
 	if err != nil {
 		return nil, err
 	}
-	var modelNode models.Node
-	nodes, listErr := modelNode.ListWithFilters(models.NodeFilter{})
-	if listErr != nil {
-		return profiles, nil
-	}
 	for index := range profiles {
 		cfg := base
 		if !profiles[index].IsDefault {
 			cfg = profiles[index].apply(base)
 		}
-		profiles[index].CandidateCount = countRoutingProfileCandidates(cfg, nodes)
+		profiles[index].CandidateCount = countRoutingProfileCandidates(cfg)
 	}
 	return profiles, nil
 }
 
-func countRoutingProfileCandidates(cfg Config, nodes []models.Node) int {
-	filtered := filterCandidatePool(nodes, cfg)
-	if cfg.Selection != "specific" {
-		return len(filtered)
-	}
-	specific, ok := models.GetNodeByID(cfg.NodeID)
-	if !ok || strings.TrimSpace(specific.Link) == "" {
+func countRoutingProfileCandidates(cfg Config) int {
+	pool, err := newCandidatePool(cfg)
+	if err != nil {
 		return 0
 	}
-	if !cfg.SpecificFallback {
-		return 1
-	}
-	count := 1
-	for _, node := range filtered {
-		if node.ID != specific.ID {
-			count++
-		}
-	}
+	count := 0
+	pool.visit(func(models.Node) { count++ })
 	return count
 }
 
@@ -303,6 +306,13 @@ func UpdateRoutingProfile(base Config, id string, input RoutingProfile) (Routing
 	if err != nil {
 		return input, err
 	}
+	index := slices.IndexFunc(profiles, func(profile RoutingProfile) bool { return profile.ID == id })
+	if index < 0 {
+		return input, errors.New("SOCKS5 routing profile was not found")
+	}
+	if input.StickySessionMode == "" {
+		input.StickySessionMode = profiles[index].StickySessionMode
+	}
 	input.ID = id
 	normalized, err := normalizeRoutingProfile(base, input)
 	if err != nil {
@@ -321,17 +331,7 @@ func UpdateRoutingProfile(base Config, id string, input RoutingProfile) (Routing
 			return input, errors.New("SOCKS5 routing profile is still referenced and cannot be disabled")
 		}
 	}
-	found := false
-	for index := range profiles {
-		if profiles[index].ID == id {
-			profiles[index] = normalized
-			found = true
-			break
-		}
-	}
-	if !found {
-		return input, errors.New("SOCKS5 routing profile was not found")
-	}
+	profiles[index] = normalized
 	if err := saveCustomRoutingProfiles(profiles); err != nil {
 		return input, err
 	}
@@ -442,49 +442,59 @@ func (s *Server) candidateNodesForProfile(id string) (RoutingProfile, []models.N
 	return profile, nodes, nil
 }
 
-func (s *routingProfileStore) monitoringCandidates() ([]models.Node, error) {
-	var model models.Node
-	pool, err := model.ListWithFilters(models.NodeFilter{})
-	if err != nil {
-		return nil, err
-	}
-	byID := make(map[int]models.Node, len(pool))
-	for _, node := range pool {
-		byID[node.ID] = node
-	}
-
-	seen := make(map[int]bool, len(pool))
-	candidates := make([]models.Node, 0, len(pool))
-	add := func(node models.Node) {
-		if strings.TrimSpace(node.Link) != "" && !seen[node.ID] {
-			seen[node.ID] = true
-			candidates = append(candidates, node)
-		}
-	}
-	for _, profile := range s.enabled() {
+func (s *routingProfileStore) monitoringCandidates() []models.Node {
+	profiles := s.enabled()
+	filters := make([]candidateFilter, 0, len(profiles))
+	fixed := make(map[int]models.Node)
+	unrestricted := false
+	for _, profile := range profiles {
 		_, cfg, ok := s.resolve(profile.ID)
 		if !ok {
 			continue
 		}
-		if cfg.Selection == "specific" {
-			node, found := byID[cfg.NodeID]
-			if !found || strings.TrimSpace(node.Link) == "" {
-				continue
-			}
-			add(node)
-			if !cfg.SpecificFallback {
-				continue
-			}
+		pool, err := newCandidatePool(cfg)
+		if err != nil {
+			continue
 		}
-		for _, node := range filterCandidatePool(pool, cfg) {
-			add(node)
+		if pool.fixed != nil {
+			fixed[pool.fixed.ID] = *pool.fixed
+		}
+		if pool.filter != nil {
+			filters = append(filters, *pool.filter)
+			unrestricted = unrestricted || pool.filter.unrestricted()
 		}
 	}
-	return candidates, nil
+
+	capacity := len(fixed)
+	if unrestricted {
+		capacity = models.CachedNodeCount()
+	}
+	candidates := make([]models.Node, 0, capacity)
+	for _, node := range fixed {
+		candidates = append(candidates, node)
+	}
+	if len(filters) != 0 {
+		models.VisitCachedNodes(func(node models.Node) {
+			if _, exists := fixed[node.ID]; exists {
+				return
+			}
+			for _, filter := range filters {
+				if filter.matches(node) {
+					candidates = append(candidates, node)
+					break
+				}
+			}
+		})
+	}
+	return candidates
 }
 
 func (s *Server) allProfileCandidateNodes() []models.Node {
 	profiles := s.profiles.enabled()
+	if len(profiles) == 1 {
+		_, nodes, _ := s.candidateNodesForProfile(profiles[0].ID)
+		return nodes
+	}
 	seen := make(map[string]struct{})
 	nodes := make([]models.Node, 0)
 	for _, profile := range profiles {

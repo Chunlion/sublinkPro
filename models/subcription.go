@@ -1,8 +1,10 @@
 package models
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sublink/cache"
@@ -263,8 +265,8 @@ func (sub *Subcription) AddScripts(scriptIDs []int) error {
 }
 
 // 更新订阅 (Write-Through)
-func (sub *Subcription) Update() error {
-	updates := map[string]any{
+func (sub *Subcription) updateFields() map[string]any {
+	return map[string]any{
 		"name":                     sub.Name,
 		"config":                   sub.Config,
 		"create_date":              sub.CreateDate,
@@ -298,7 +300,10 @@ func (sub *Subcription) Update() error {
 		"unlock_rules":             sub.UnlockRules,
 		"unlock_rule_mode":         sub.UnlockRuleMode,
 	}
-	err := database.DB.Model(&Subcription{}).Where("id = ? or name = ?", sub.ID, sub.Name).Updates(updates).Error
+}
+
+func (sub *Subcription) Update() error {
+	err := database.DB.Model(&Subcription{}).Where("id = ? or name = ?", sub.ID, sub.Name).Updates(sub.updateFields()).Error
 	if err != nil {
 		return err
 	}
@@ -826,6 +831,7 @@ func (sub *Subcription) GetSub(clientType string) error {
 		}
 	}
 
+	PrepareSubscriptionDialers(sub.Nodes)
 	// 调用共用的过滤方法
 	sub.Nodes = sub.ApplyFilters(sub.Nodes)
 
@@ -1060,15 +1066,30 @@ func batchLoadSubcriptionRelations(subs []Subcription) error {
 		subs[i].ScriptsWithSort = scriptsWithSort
 	}
 
-	for i := range subs {
-		subs[i].SubLogs = GetSubLogsBySubcriptionID(subs[i].ID)
-	}
-
 	return nil
 }
 
-func (sub *Subcription) IPlogUpdate() error {
-	return database.DB.Model(sub).Association("SubLogs").Replace(&sub.SubLogs)
+// LoadSubscriptionAccessLogs supplies logs for callers of the legacy list response.
+func LoadSubscriptionAccessLogs(ctx context.Context, subs []Subcription) error {
+	for batch := range slices.Chunk(subs, database.BatchSize) {
+		ids := make([]int, 0, len(batch))
+		byID := make(map[int]*Subcription, len(batch))
+		for i := range batch {
+			sub := &batch[i]
+			sub.SubLogs = nil
+			ids = append(ids, sub.ID)
+			byID[sub.ID] = sub
+		}
+		var logs []SubLogs
+		if err := database.DB.WithContext(ctx).Where("subcription_id IN ?", ids).Order("id").Find(&logs).Error; err != nil {
+			return err
+		}
+		for _, log := range logs {
+			sub := byID[log.SubcriptionID]
+			sub.SubLogs = append(sub.SubLogs, log)
+		}
+	}
+	return nil
 }
 
 // 删除订阅（硬删除，Write-Through）
@@ -1078,11 +1099,6 @@ func (sub *Subcription) Del() error {
 		return tx.Error
 	}
 
-	var subLogs []SubLogs
-	if err := tx.Where("subcription_id = ?", sub.ID).Find(&subLogs).Error; err != nil {
-		tx.Rollback()
-		return err
-	}
 	var subscriptionShares []SubscriptionShare
 	if err := tx.Where("subscription_id = ?", sub.ID).Find(&subscriptionShares).Error; err != nil {
 		tx.Rollback()
@@ -1150,9 +1166,6 @@ func (sub *Subcription) Del() error {
 
 	// 从缓存中删除
 	subcriptionCache.Delete(sub.ID)
-	for _, subLog := range subLogs {
-		subLogsCache.Delete(subLog.ID)
-	}
 	for _, subscriptionShare := range subscriptionShares {
 		invalidateSubscriptionShareCache(subscriptionShare.ID)
 	}
@@ -1604,8 +1617,20 @@ func (sub *Subcription) ApplyNodeFilterScripts(nodes []Node, scripts []ScriptWit
 		return nodes
 	}
 
-	result := nodes
-	nodesJSON, err := json.Marshal(nodesForFilterScript(result))
+	var result []Node
+	applied := false
+	type dialerSetting struct {
+		mode string
+		id   int
+		name string
+	}
+	settingsByID := make(map[int]dialerSetting)
+	for _, node := range nodes {
+		if node.ID != 0 && (node.OmitsSubscriptionDialer() || node.DialerProxyNodeID != 0) {
+			settingsByID[node.ID] = dialerSetting{mode: node.DialerProxyMode, id: node.DialerProxyNodeID, name: node.DialerProxyName}
+		}
+	}
+	nodesJSON, err := json.Marshal(nodesForFilterScript(nodes))
 	if err != nil {
 		utils.Error("序列化节点失败: %v", err)
 		return nodes
@@ -1627,7 +1652,23 @@ func (sub *Subcription) ApplyNodeFilterScripts(nodes []Node, scripts []ScriptWit
 			continue
 		}
 		result = newNodes
+		applied = true
 		nodesJSON = resJSON
+	}
+	if !applied {
+		return nodes
+	}
+	for i := range result {
+		node := &result[i]
+		// Only saved nodes carry their original dialer settings through a script.
+		node.DialerProxyMode, node.DialerProxyNodeID = "", 0
+		if original, ok := settingsByID[node.ID]; ok {
+			node.DialerProxyMode = original.mode
+			if original.name == node.DialerProxyName {
+				node.DialerProxyNodeID = original.id
+			}
+		}
+		node.DialerProxyName = node.SubscriptionDialerName()
 	}
 
 	return result
@@ -1637,6 +1678,8 @@ func nodesForFilterScript(nodes []Node) []Node {
 	result := make([]Node, 0, len(nodes))
 	for _, node := range nodes {
 		node.Name = node.EffectiveName()
+		node.DialerProxyMode = ""
+		node.DialerProxyNodeID = 0
 		// 脚本收到的是运行时副本，Name 已切换为实际出站名称；设为 remark 避免后续渲染再次回退到 LinkName。
 		node.NameMode = NodeNameModeRemark
 		node.EffectiveNameValue = node.Name

@@ -3,10 +3,14 @@ package models
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sublink/cache"
 	"sublink/database"
 	"sublink/utils"
+	"sync"
 	"time"
+
+	"gorm.io/gorm"
 )
 
 // SubscriptionChainRule 订阅链式代理规则
@@ -73,6 +77,7 @@ type ChainLinkResult struct {
 
 // chainRuleCache 链式代理规则缓存
 var chainRuleCache *cache.MapCache[int, SubscriptionChainRule]
+var chainRuleWriteMu sync.Mutex
 
 func init() {
 	chainRuleCache = cache.NewMapCache(func(r SubscriptionChainRule) int { return r.ID })
@@ -103,6 +108,8 @@ func InitChainRuleCache() error {
 
 // Add 添加规则 (Write-Through)
 func (r *SubscriptionChainRule) Add() error {
+	chainRuleWriteMu.Lock()
+	defer chainRuleWriteMu.Unlock()
 	if err := database.DB.Create(r).Error; err != nil {
 		return err
 	}
@@ -110,18 +117,54 @@ func (r *SubscriptionChainRule) Add() error {
 	return nil
 }
 
-// Update 更新规则 (Write-Through)
-func (r *SubscriptionChainRule) Update() error {
-	r.UpdatedAt = time.Now()
-	if err := database.DB.Save(r).Error; err != nil {
+// Append creates a rule after existing rules and preserves an explicit disabled state.
+func (r *SubscriptionChainRule) Append() error {
+	chainRuleWriteMu.Lock()
+	defer chainRuleWriteMu.Unlock()
+	enabled := r.Enabled
+	if err := database.WithTransaction(func(tx *gorm.DB) error {
+		var highest int
+		if err := tx.Model(&SubscriptionChainRule{}).Where("subscription_id = ?", r.SubscriptionID).
+			Select("COALESCE(MAX(sort), -1)").Scan(&highest).Error; err != nil {
+			return err
+		}
+		r.Sort = highest + 1
+		if err := tx.Create(r).Error; err != nil {
+			return err
+		}
+		if !enabled {
+			return tx.Model(r).UpdateColumn("enabled", false).Error
+		}
+		return nil
+	}); err != nil {
 		return err
 	}
+	r.Enabled = enabled
+	chainRuleCache.Set(r.ID, *r)
+	return nil
+}
+
+// Update 更新规则 (Write-Through)
+func (r *SubscriptionChainRule) Update() error {
+	chainRuleWriteMu.Lock()
+	defer chainRuleWriteMu.Unlock()
+	r.UpdatedAt = time.Now()
+	if err := database.DB.Model(r).Select("name", "enabled", "chain_config", "target_config", "updated_at").Updates(r).Error; err != nil {
+		return err
+	}
+	var saved SubscriptionChainRule
+	if err := database.DB.First(&saved, r.ID).Error; err != nil {
+		return err
+	}
+	*r = saved
 	chainRuleCache.Set(r.ID, *r)
 	return nil
 }
 
 // Delete 删除规则 (Write-Through)
 func (r *SubscriptionChainRule) Delete() error {
+	chainRuleWriteMu.Lock()
+	defer chainRuleWriteMu.Unlock()
 	if err := database.DB.Delete(r).Error; err != nil {
 		return err
 	}
@@ -170,11 +213,19 @@ func GetEnabledChainRulesBySubscriptionID(subscriptionID int) []SubscriptionChai
 
 // UpdateChainRulesSort 批量更新规则排序
 func UpdateChainRulesSort(ruleIDs []int) error {
-	for i, id := range ruleIDs {
-		if err := database.DB.Model(&SubscriptionChainRule{}).Where("id = ?", id).Update("sort", i).Error; err != nil {
-			return err
+	chainRuleWriteMu.Lock()
+	defer chainRuleWriteMu.Unlock()
+	if err := database.WithTransaction(func(tx *gorm.DB) error {
+		for i, id := range ruleIDs {
+			if err := tx.Model(&SubscriptionChainRule{}).Where("id = ?", id).Update("sort", i).Error; err != nil {
+				return err
+			}
 		}
-		// 更新缓存
+		return nil
+	}); err != nil {
+		return err
+	}
+	for i, id := range ruleIDs {
 		if cached, ok := chainRuleCache.Get(id); ok {
 			cached.Sort = i
 			chainRuleCache.Set(id, cached)
@@ -185,11 +236,15 @@ func UpdateChainRulesSort(ruleIDs []int) error {
 
 // DeleteChainRulesBySubscriptionID 删除订阅的所有链式代理规则
 func DeleteChainRulesBySubscriptionID(subscriptionID int) error {
-	rules := GetChainRulesBySubscriptionID(subscriptionID)
-	for _, r := range rules {
+	chainRuleWriteMu.Lock()
+	defer chainRuleWriteMu.Unlock()
+	if err := database.DB.Where("subscription_id = ?", subscriptionID).Delete(&SubscriptionChainRule{}).Error; err != nil {
+		return err
+	}
+	for _, r := range GetChainRulesBySubscriptionID(subscriptionID) {
 		chainRuleCache.Delete(r.ID)
 	}
-	return database.DB.Where("subscription_id = ?", subscriptionID).Delete(&SubscriptionChainRule{}).Error
+	return nil
 }
 
 // ========== 规则解析和应用 ==========
@@ -351,6 +406,9 @@ func (r *SubscriptionChainRule) ResolveChainLinks(allNodes []Node, nodeNameMap m
 
 			// 收集匹配的节点并生成自定义代理组
 			proxies := r.getMatchingNodeNames(allNodes, item.NodeConditions, nodeNameMap)
+			if i > 0 && !result.Links[i-1].IsGroup {
+				proxies = slices.DeleteFunc(proxies, func(name string) bool { return name == prevProxyName })
+			}
 			if len(proxies) == 0 {
 				utils.Warn("[ChainRule] 自定义代理组 %s 没有匹配的节点", item.GroupName)
 			}
@@ -487,114 +545,51 @@ func (r *SubscriptionChainRule) getFirstMatchingNodeName(nodes []Node, condition
 
 // ========== 辅助函数 ==========
 
-// ApplyChainRulesToNode 为单个节点应用链式代理规则
-// 返回值：(dialer-proxy 名称, 自定义代理组列表)
-// 优先级：链式代理规则 > 节点自身的 DialerProxyName 设置
-// 注意：此函数为兼容性保留，新代码应使用 ApplyChainRulesToNodeV2
-func ApplyChainRulesToNode(node Node, rules []SubscriptionChainRule, allNodes []Node, nodeNameMap map[int]string) (string, []CustomProxyGroup) {
-	result := ApplyChainRulesToNodeV2(node, rules, allNodes, nodeNameMap)
-	if result == nil {
-		return "", nil
-	}
-	return result.FinalDialer, result.CustomGroups
-}
-
-// ApplyChainRulesToNodeV2 为单个节点应用链式代理规则（支持多级链）
-// 返回值：完整链路解析结果（包含所有中间节点及其 dialer-proxy 设置）
-// 优先级：链式代理规则 > 节点自身的 DialerProxyName 设置
-func ApplyChainRulesToNodeV2(node Node, rules []SubscriptionChainRule, allNodes []Node, nodeNameMap map[int]string) *ChainLinkResult {
-	utils.Debug("[ChainRule] ApplyChainRulesToNodeV2: 节点 #%d (%s), 规则数=%d", node.ID, node.Name, len(rules))
-
-	// 按顺序匹配规则（链式代理规则优先级最高）
-	for _, rule := range rules {
-		if !rule.Enabled {
-			utils.Debug("[ChainRule] 规则 '%s' 未启用，跳过", rule.Name)
+// MatchSubscriptionChainRule finds the first enabled rule that resolves to a usable chain.
+func MatchSubscriptionChainRule(node Node, rules []SubscriptionChainRule, allNodes []Node, nodeNameMap map[int]string) (*ChainLinkResult, *SubscriptionChainRule) {
+	for i := range rules {
+		rule := &rules[i]
+		if !rule.Enabled || !rule.MatchTargetCondition(node) {
 			continue
 		}
-
-		utils.Debug("[ChainRule] 检查规则 '%s' 是否匹配节点 #%d", rule.Name, node.ID)
-
-		if rule.MatchTargetCondition(node) {
-			utils.Debug("[ChainRule] 规则 '%s' 匹配成功，开始解析链路", rule.Name)
-			chainResult, err := rule.ResolveChainLinks(allNodes, nodeNameMap)
-			if err != nil {
-				utils.Warn("规则 %s 解析失败: %v", rule.Name, err)
-				continue
-			}
-			if chainResult != nil && chainResult.FinalDialer != "" {
-				utils.Debug("[ChainRule] 返回链路: %d 级, FinalDialer=%s (覆盖节点原 DialerProxyName='%s')",
-					len(chainResult.Links), chainResult.FinalDialer, node.DialerProxyName)
-				return chainResult
-			}
-		} else {
-			utils.Debug("[ChainRule] 规则 '%s' 不匹配节点 #%d", rule.Name, node.ID)
+		result, err := rule.ResolveChainLinks(allNodes, nodeNameMap)
+		if err != nil {
+			utils.Warn("规则 %s 解析失败: %v", rule.Name, err)
+			continue
+		}
+		if result != nil && result.FinalDialer != "" {
+			return result, rule
 		}
 	}
-
-	// 如果没有规则匹配，使用节点自身的 DialerProxyName
-	if node.DialerProxyName != "" {
-		utils.Debug("[ChainRule] 没有规则匹配，使用节点自身 DialerProxyName='%s'", node.DialerProxyName)
-		return &ChainLinkResult{
-			FinalDialer: node.DialerProxyName,
-		}
-	}
-
-	utils.Debug("[ChainRule] 没有规则匹配节点 #%d，无 dialer-proxy", node.ID)
-	return nil
+	return nil, nil
 }
 
 // CollectCustomProxyGroups 收集所有规则中的自定义代理组
 func CollectCustomProxyGroups(rules []SubscriptionChainRule, allNodes []Node, nodeNameMap map[int]string) []CustomProxyGroup {
-	groupMap := make(map[string]CustomProxyGroup)
-
+	seen := make(map[string]bool)
+	var groups []CustomProxyGroup
 	for _, rule := range rules {
 		if !rule.Enabled {
 			continue
 		}
-
 		items, err := rule.ParseChainConfig()
 		if err != nil {
 			continue
 		}
-
 		for _, item := range items {
-			if item.Type == "custom_group" {
-				if _, exists := groupMap[item.GroupName]; exists {
-					continue // 已存在同名组，跳过
-				}
-
-				// 获取匹配的节点名称
-				var proxies []string
-				if item.NodeConditions != nil {
-					for _, node := range allNodes {
-						if item.NodeConditions.EvaluateNode(node) {
-							if name, ok := nodeNameMap[node.ID]; ok {
-								proxies = append(proxies, name)
-							}
-						}
-					}
-				}
-
-				if len(proxies) > 0 {
-					group := CustomProxyGroup{
-						Name:          item.GroupName,
-						Type:          item.GroupType,
-						Proxies:       proxies,
-						URLTestConfig: item.URLTestConfig,
-					}
-					if group.Type == "" {
-						group.Type = "select"
-					}
-					groupMap[item.GroupName] = group
-				}
+			if item.Type != "custom_group" || seen[item.GroupName] {
+				continue
 			}
+			seen[item.GroupName] = true
+			members := rule.getMatchingNodeNames(allNodes, item.NodeConditions, nodeNameMap)
+			groupType := item.GroupType
+			if groupType == "" {
+				groupType = "select"
+			}
+			groups = append(groups, CustomProxyGroup{
+				Name: item.GroupName, Type: groupType, Proxies: members, URLTestConfig: item.URLTestConfig,
+			})
 		}
-	}
-
-	// 转换为切片
-	groups := make([]CustomProxyGroup, 0, len(groupMap))
-	for _, g := range groupMap {
-		groups = append(groups, g)
 	}
 	return groups
 }

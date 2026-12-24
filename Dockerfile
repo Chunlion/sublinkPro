@@ -21,7 +21,7 @@ RUN cd webs && yarn run build
 
 
 # 2. 构建后端
-FROM golang:1.27.3 AS backend-builder
+FROM golang:1.27.5 AS backend-builder
 WORKDIR /app
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
@@ -67,7 +67,7 @@ ENV GIN_MODE=release
 # SUBLINK_ADMIN_PASSWORD      - 初始管理员密码 (仅首次启动时生效)
 # SUBLINK_ADMIN_PASSWORD_REST - 重置管理员密码
 # 安装运行时依赖、cloudflared，并设置时区
-RUN apk add --no-cache tzdata ca-certificates curl && \
+RUN apk add --no-cache tzdata ca-certificates curl postgresql-client mariadb-client mariadb-connector-c && \
     cp /usr/share/zoneinfo/Asia/Shanghai /etc/localtime && \
     echo "Asia/Shanghai" > /etc/timezone && \
     arch="${TARGETARCH:-$(uname -m)}" && \

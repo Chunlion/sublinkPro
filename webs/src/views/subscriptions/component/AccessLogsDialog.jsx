@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTheme } from '@mui/material/styles';
 import { useTranslation } from 'react-i18next';
 import useMediaQuery from '@mui/material/useMediaQuery';
@@ -7,6 +7,7 @@ import DialogTitle from '@mui/material/DialogTitle';
 import DialogContent from '@mui/material/DialogContent';
 import DialogActions from '@mui/material/DialogActions';
 import Button from '@mui/material/Button';
+import Alert from '@mui/material/Alert';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
@@ -21,6 +22,7 @@ import CardContent from '@mui/material/CardContent';
 import Stack from '@mui/material/Stack';
 import Chip from '@mui/material/Chip';
 import CircularProgress from '@mui/material/CircularProgress';
+import LinearProgress from '@mui/material/LinearProgress';
 import FormControl from '@mui/material/FormControl';
 import InputLabel from '@mui/material/InputLabel';
 import Select from '@mui/material/Select';
@@ -35,6 +37,9 @@ import LocationOnIcon from '@mui/icons-material/LocationOn';
 import TouchAppIcon from '@mui/icons-material/TouchApp';
 import SearchIcon from '@mui/icons-material/Search';
 import ClearIcon from '@mui/icons-material/Clear';
+import { getShareLogs } from 'api/shares';
+import { getSubscriptionAccessLogs } from 'api/subscriptions';
+import Pagination from 'components/Pagination';
 import useResolvedColorScheme from 'hooks/useResolvedColorScheme';
 import { getReadableTextTokens, getSurfaceTokens } from 'themes/surfaceTokens';
 import { withAlpha } from 'utils/colorUtils';
@@ -51,57 +56,19 @@ const SORT_ORDERS = {
   desc: 'desc'
 };
 
-const parseIPv4 = (value) => {
-  const parts = String(value || '')
-    .trim()
-    .split('.');
-
-  if (parts.length !== 4) return null;
-
-  const octets = parts.map((part) => {
-    if (!/^\d+$/.test(part)) return null;
-    const octet = Number(part);
-    return octet >= 0 && octet <= 255 ? octet : null;
-  });
-
-  return octets.every((octet) => octet !== null) ? octets : null;
-};
-
-const compareIPv4Octets = (left, right) => {
-  for (let index = 0; index < left.length; index += 1) {
-    if (left[index] !== right[index]) return left[index] - right[index];
-  }
-
-  return 0;
-};
-
-const compareIpValues = (leftValue, rightValue) => {
-  const leftIp = String(leftValue || '').trim();
-  const rightIp = String(rightValue || '').trim();
-  const leftIPv4 = parseIPv4(leftIp);
-  const rightIPv4 = parseIPv4(rightIp);
-
-  if (leftIPv4 && rightIPv4) return compareIPv4Octets(leftIPv4, rightIPv4);
-  if (leftIPv4) return -1;
-  if (rightIPv4) return 1;
-
-  return leftIp.localeCompare(rightIp, undefined, { numeric: true, sensitivity: 'base' });
-};
-
-const normalizeCount = (value) => Number(value) || 0;
-
-const normalizeDate = (value) => {
-  const timestamp = Date.parse(String(value || ''));
-  return Number.isNaN(timestamp) ? 0 : timestamp;
-};
-
-export default function AccessLogsDialog({ open, logs, onClose, loading = false, title }) {
+export default function AccessLogsDialog({ subscriptionId, shareId, onClose, title }) {
   const theme = useTheme();
   const { t } = useTranslation();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
   const [sortField, setSortField] = useState(SORT_FIELDS.date);
   const [sortOrder, setSortOrder] = useState(SORT_ORDERS.desc);
   const [searchKeyword, setSearchKeyword] = useState('');
+  const [keyword, setKeyword] = useState('');
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(20);
+  const [result, setResult] = useState(null);
+  const [retry, setRetry] = useState(0);
+  const contentRef = useRef(null);
   const { isDark } = useResolvedColorScheme();
   const { palette, dialogSurface, dialogSurfaceGradient, mutedPanelSurface, nestedPanelSurface, panelBorder } = getSurfaceTokens(
     theme,
@@ -130,59 +97,69 @@ export default function AccessLogsDialog({ open, logs, onClose, loading = false,
     [t]
   );
 
-  const filteredLogs = useMemo(() => {
-    const keyword = searchKeyword.trim().toLowerCase();
-    if (!keyword) return logs;
+  useEffect(() => {
+    const trimmed = searchKeyword.trim();
+    if (trimmed === keyword) return;
+    const timer = setTimeout(() => {
+      setKeyword(trimmed);
+      setPage(0);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [keyword, searchKeyword]);
 
-    return logs.filter((log) => {
-      const ip = String(log.IP || '').toLowerCase();
-      const region = String(log.Addr || unknownSourceLabel).toLowerCase();
+  const query = useMemo(
+    () => ({
+      page: page + 1,
+      pageSize,
+      keyword,
+      sortBy: sortField,
+      sortOrder,
+      includeUnknown: Boolean(keyword && unknownSourceLabel.toLowerCase().includes(keyword.toLowerCase()))
+    }),
+    [page, pageSize, keyword, sortField, sortOrder, unknownSourceLabel]
+  );
 
-      return ip.includes(keyword) || region.includes(keyword);
-    });
-  }, [logs, searchKeyword, unknownSourceLabel]);
-
-  const sortedLogs = useMemo(() => {
-    const compareLogs = (leftLog, rightLog) => {
-      let comparison = 0;
-
-      if (sortField === SORT_FIELDS.ip) {
-        comparison = compareIpValues(leftLog.IP, rightLog.IP);
-      } else if (sortField === SORT_FIELDS.region) {
-        const leftRegion = String(leftLog.Addr || unknownSourceLabel);
-        const rightRegion = String(rightLog.Addr || unknownSourceLabel);
-        comparison = leftRegion.localeCompare(rightRegion, undefined, { numeric: true, sensitivity: 'base' });
-      } else if (sortField === SORT_FIELDS.count) {
-        comparison = normalizeCount(leftLog.Count) - normalizeCount(rightLog.Count);
-      } else if (sortField === SORT_FIELDS.date) {
-        comparison = normalizeDate(leftLog.Date) - normalizeDate(rightLog.Date);
-      }
-
-      return sortOrder === SORT_ORDERS.desc ? comparison * -1 : comparison;
-    };
-
-    return filteredLogs
-      .map((log, index) => ({ log, index }))
-      .sort((left, right) => {
-        const comparison = compareLogs(left.log, right.log);
-        return comparison === 0 ? left.index - right.index : comparison;
+  useEffect(() => {
+    const controller = new AbortController();
+    const load = shareId
+      ? getShareLogs(shareId, query, controller.signal)
+      : getSubscriptionAccessLogs(subscriptionId, query, controller.signal);
+    load
+      .then(({ data }) => {
+        if (controller.signal.aborted) return;
+        const lastPage = Math.max(0, Math.ceil(data.filteredTotal / query.pageSize) - 1);
+        if (query.page - 1 > lastPage) {
+          setPage(lastPage);
+          return;
+        }
+        setResult({ query, retry, loadedPage: { query, data } });
+        if (contentRef.current) contentRef.current.scrollTop = 0;
       })
-      .map(({ log }) => log);
-  }, [filteredLogs, sortField, sortOrder, unknownSourceLabel]);
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          setResult((previous) => ({ query, retry, error, loadedPage: previous?.loadedPage }));
+        }
+      });
+    return () => controller.abort();
+  }, [query, retry, shareId, subscriptionId]);
 
-  const hasSearchKeyword = searchKeyword.trim().length > 0;
+  const loading = !result || result.query !== query || result.retry !== retry;
+  const error = !loading && result.error;
+  const loadedPage = result?.loadedPage;
+  const { total = 0, filteredTotal = 0 } = loadedPage?.data ?? {};
+  const logs = loadedPage?.data.items ?? [];
 
   const handleSort = (field) => {
+    setPage(0);
     if (field === sortField) {
       setSortOrder((currentOrder) => (currentOrder === SORT_ORDERS.asc ? SORT_ORDERS.desc : SORT_ORDERS.asc));
-      return;
+    } else {
+      handleSortFieldChange(field);
     }
-
-    setSortField(field);
-    setSortOrder(field === SORT_FIELDS.count || field === SORT_FIELDS.date ? SORT_ORDERS.desc : SORT_ORDERS.asc);
   };
 
   const handleSortFieldChange = (field) => {
+    setPage(0);
     setSortField(field);
     setSortOrder(field === SORT_FIELDS.count || field === SORT_FIELDS.date ? SORT_ORDERS.desc : SORT_ORDERS.asc);
   };
@@ -197,6 +174,7 @@ export default function AccessLogsDialog({ open, logs, onClose, loading = false,
   };
 
   const titleSx = {
+    position: 'relative',
     px: 2.5,
     py: 2,
     bgcolor: mutedPanelSurface,
@@ -206,8 +184,10 @@ export default function AccessLogsDialog({ open, logs, onClose, loading = false,
   };
 
   const actionsSx = {
-    px: 2.5,
-    py: 1.5,
+    px: isMobile ? 1.5 : 2.5,
+    pt: 1,
+    pb: isMobile ? 'max(12px, env(safe-area-inset-bottom))' : 1,
+    alignItems: isMobile ? 'flex-end' : 'center',
     bgcolor: mutedPanelSurface,
     borderTop: '1px solid',
     borderColor: panelBorder
@@ -299,7 +279,8 @@ export default function AccessLogsDialog({ open, logs, onClose, loading = false,
       sx={searchFieldSx}
       slotProps={{
         htmlInput: {
-          'aria-label': t('subscriptions.accessLogs.search.label')
+          'aria-label': t('subscriptions.accessLogs.search.label'),
+          maxLength: 128
         },
         input: {
           startAdornment: (
@@ -324,7 +305,7 @@ export default function AccessLogsDialog({ open, logs, onClose, loading = false,
     />
   );
 
-  const FilteredEmptyState = () => (
+  const renderFilteredEmptyState = () => (
     <Box
       sx={{
         display: 'flex',
@@ -344,7 +325,7 @@ export default function AccessLogsDialog({ open, logs, onClose, loading = false,
     </Box>
   );
 
-  const MobileSortControls = () => (
+  const renderMobileSortControls = () => (
     <Stack
       direction="row"
       spacing={1}
@@ -374,7 +355,10 @@ export default function AccessLogsDialog({ open, logs, onClose, loading = false,
         size="small"
         value={sortOrder}
         onChange={(_, nextOrder) => {
-          if (nextOrder) setSortOrder(nextOrder);
+          if (nextOrder) {
+            setPage(0);
+            setSortOrder(nextOrder);
+          }
         }}
         aria-label={t('subscriptions.accessLogs.sort.direction')}
         sx={directionToggleSx}
@@ -417,8 +401,9 @@ export default function AccessLogsDialog({ open, logs, onClose, loading = false,
     </Box>
   );
 
-  const MobileLogCard = ({ log }) => (
+  const renderMobileLogCard = (log) => (
     <Card
+      key={log.ID}
       sx={{
         mb: 1.5,
         borderRadius: 2.5,
@@ -478,7 +463,7 @@ export default function AccessLogsDialog({ open, logs, onClose, loading = false,
     </Card>
   );
 
-  const DesktopTable = () => (
+  const renderDesktopTable = () => (
     <TableContainer
       sx={{
         borderRadius: 2.5,
@@ -522,7 +507,7 @@ export default function AccessLogsDialog({ open, logs, onClose, loading = false,
           </TableRow>
         </TableHead>
         <TableBody>
-          {sortedLogs.map((log) => (
+          {logs.map((log) => (
             <TableRow
               key={log.ID}
               sx={{
@@ -556,7 +541,7 @@ export default function AccessLogsDialog({ open, logs, onClose, loading = false,
 
   return (
     <Dialog
-      open={open}
+      open
       onClose={onClose}
       maxWidth="md"
       fullWidth
@@ -573,67 +558,91 @@ export default function AccessLogsDialog({ open, logs, onClose, loading = false,
           <Typography variant="h6" sx={{ color: primaryText }}>
             {title || t('subscriptions.accessLogs.title')}
           </Typography>
-          {!loading && logs.length > 0 && (
+          {total > 0 && (
             <Chip
               size="small"
               label={
-                hasSearchKeyword
-                  ? t('subscriptions.accessLogs.filteredTotal', { filtered: sortedLogs.length, total: logs.length })
-                  : t('subscriptions.accessLogs.total', { count: logs.length })
+                loadedPage.query.keyword
+                  ? t('subscriptions.accessLogs.filteredTotal', { filtered: filteredTotal, total })
+                  : t('subscriptions.accessLogs.total', { count: total })
               }
               sx={countChipSx}
             />
           )}
         </Stack>
-      </DialogTitle>
-      <DialogContent
-        sx={{
-          px: isMobile ? 1.5 : 2,
-          pt: isMobile ? 2 : 2.5,
-          pb: isMobile ? 1.5 : 2,
-          bgcolor: dialogSurface,
-          '&&': {
-            pt: isMobile ? 2 : 2.5
-          }
-        }}
-      >
-        {loading ? (
-          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', py: 8 }}>
-            <CircularProgress size={28} />
-          </Box>
-        ) : logs.length === 0 ? (
-          <Box
-            sx={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              py: 8,
-              borderRadius: 2.5,
-              bgcolor: nestedPanelSurface,
-              border: '1px solid',
-              borderColor: rowBorder,
-              color: secondaryText
-            }}
-          >
-            <TouchAppIcon sx={{ fontSize: 48, mb: 2, opacity: 0.5, color: tertiaryText }} />
-            <Typography sx={{ color: secondaryText }}>{t('subscriptions.accessLogs.empty')}</Typography>
-          </Box>
-        ) : isMobile ? (
-          <Box>
-            {renderSearchField()}
-            <MobileSortControls />
-            {sortedLogs.length > 0 ? sortedLogs.map((log) => <MobileLogCard key={log.ID} log={log} />) : <FilteredEmptyState />}
-          </Box>
-        ) : (
-          <Box>
-            {renderSearchField()}
-            {sortedLogs.length > 0 ? <DesktopTable /> : <FilteredEmptyState />}
-          </Box>
+        {loadedPage && loading && (
+          <LinearProgress
+            aria-label={t('subscriptions.accessLogs.loading')}
+            sx={{ position: 'absolute', insetInline: 0, bottom: 0, height: 2 }}
+          />
         )}
+      </DialogTitle>
+      <DialogContent ref={contentRef} sx={{ px: isMobile ? 1.5 : 2.5, bgcolor: dialogSurface }}>
+        <Box sx={{ mt: 2 }}>
+          {renderSearchField()}
+          {isMobile && renderMobileSortControls()}
+          {error && (
+            <Alert
+              severity="error"
+              sx={{ mb: loadedPage ? 1.5 : 0 }}
+              action={
+                <Button color="inherit" size="small" onClick={() => setRetry((value) => value + 1)}>
+                  {t('subscriptions.accessLogs.retry')}
+                </Button>
+              }
+            >
+              {error.isBusinessError ? error.message : t('subscriptions.accessLogs.loadFailed')}
+            </Alert>
+          )}
+          {!loadedPage ? (
+            loading && (
+              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', py: 8 }}>
+                <CircularProgress size={28} aria-label={t('subscriptions.accessLogs.loading')} />
+              </Box>
+            )
+          ) : total === 0 && !loadedPage.query.keyword ? (
+            <Box
+              sx={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                py: 8,
+                borderRadius: 2.5,
+                bgcolor: nestedPanelSurface,
+                border: '1px solid',
+                borderColor: rowBorder,
+                color: secondaryText
+              }}
+            >
+              <TouchAppIcon sx={{ fontSize: 48, mb: 2, opacity: 0.5, color: tertiaryText }} />
+              <Typography sx={{ color: secondaryText }}>{t('subscriptions.accessLogs.empty')}</Typography>
+            </Box>
+          ) : logs.length === 0 ? (
+            renderFilteredEmptyState()
+          ) : isMobile ? (
+            logs.map(renderMobileLogCard)
+          ) : (
+            renderDesktopTable()
+          )}
+        </Box>
       </DialogContent>
       <DialogActions sx={actionsSx}>
-        <Button onClick={onClose} variant="outlined">
+        <Pagination
+          page={(loadedPage?.query.page ?? 1) - 1}
+          pageSize={loadedPage?.query.pageSize ?? pageSize}
+          totalItems={filteredTotal}
+          onPageChange={(_, nextPage) => setPage(nextPage)}
+          onPageSizeChange={(event) => {
+            setPageSize(event.target.value);
+            setPage(0);
+          }}
+          disabled={loading || Boolean(error)}
+          showPageInput={!isMobile}
+          showFirstLast={!isMobile}
+          sx={{ flex: 1, minWidth: 0, px: 0, py: 0, flexDirection: 'row', justifyContent: 'flex-start' }}
+        />
+        <Button onClick={onClose} variant="outlined" sx={{ flexShrink: 0 }}>
           {t('common.close')}
         </Button>
       </DialogActions>

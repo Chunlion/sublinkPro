@@ -206,7 +206,7 @@ file: `config.example.yaml` in the repo root — point power users there.
 | Env var | Default | Meaning |
 |---|---|---|
 | `SUBLINK_PORT` | `8000` | Web UI + API port (in-container). |
-| `SUBLINK_DSN` | _(SQLite)_ | DB connection. Empty = SQLite at `db/sublink.db`. MySQL/Postgres examples below. |
+| `SUBLINK_DSN` | _(SQLite with WAL)_ | Database connection. If no DSN is configured, SublinkPro enables WAL on `sublink.db` in the local data directory. |
 | `SUBLINK_DB_PATH` | `./db` | Local data dir (config, SQLite, GeoIP). |
 | `SUBLINK_BACKUP_PATH` | Sibling `backups/` of the effective data dir | Local backup directory; also settable with `--backup` or YAML `backup_path`. Mount the configured container path in Docker. Do not place backups in the data directory root or under the template directory. |
 | `SUBLINK_LOG_PATH` | `./logs` | Log directory. |
@@ -227,6 +227,10 @@ file: `config.example.yaml` in the repo root — point power users there.
 | `SUBLINK_JWT_SECRET` | _(auto-generated)_ | Login-token signing key. Set (≥32 chars) for multi-instance/migration. |
 | `SUBLINK_API_ENCRYPTION_KEY` | _(auto-generated)_ | API-Key encryption key. **Must match** across instances or existing API keys break. |
 | `SUBLINK_MFA_RESET_SECRET` | _(auto-generated)_ | Secret for the MFA emergency-reset flow. |
+
+Docker images include `mariadb-dump` for MySQL system backups and `pg_dump` for PostgreSQL table definitions. On binary deployments, install a compatible `mysqldump` or `mariadb-dump` for MySQL, or a `pg_dump` major version at least as new as the PostgreSQL server. Add the tool to the service PATH.
+
+Use a writable local volume for the default SQLite database. An explicit SQLite DSN uses the database's current journal mode unless it sets one. Set `_pragma=journal_mode%28WAL%29` in the DSN to enable WAL explicitly, or use `_pragma=journal_mode%28DELETE%29` with the same database path to switch back after stopping all processes using the database.
 
 DSN examples:
 
@@ -381,3 +385,7 @@ default (`SUBLINK_CAPTCHA_MODE=2`). So guide the user through these final steps:
 6. Confirm with `curl -s "$SUBLINK_BASE_URL/api/v1/version"` (or, if Python 3 is
    present, `python scripts/sublink.py GET /api/v1/version`), then offer to continue
    into operating the instance (add nodes, build subscriptions, etc.).
+
+## MCP reverse proxy
+
+Enable MCP under **External Access → MCP**. A local HTTP origin uses MCP keys and accepts localhost or a private IP. Public connections and OAuth use HTTPS. Set `X-Forwarded-Proto: https` at the TLS proxy, preserve the origin's `Host`, forward the actual client IP, and configure the proxy IP in `SUBLINK_TRUSTED_PROXIES`. Forward `/api/mcp` and `/api/mcp/oauth/*`, plus `/.well-known/oauth-protected-resource/api/mcp` and `/.well-known/oauth-authorization-server`, at the origin root. Forward the usual Web path so users can open the consent page. Change the default administrator password before exposing the instance. See the [MCP connection guide](https://github.com/ZeroDeng01/sublinkPro/blob/dev/docs/user/features/mcp.md).

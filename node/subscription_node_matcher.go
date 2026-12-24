@@ -24,6 +24,7 @@ type subscriptionNodeMatcher struct {
 	currentNodeCount            int
 	nodes                       []models.Node
 	matchedExistingIDs          map[int]bool
+	requireIdentity             bool
 }
 
 type subscriptionNodeMatchCandidate struct {
@@ -133,10 +134,12 @@ func (matcher *subscriptionNodeMatcher) match(link, contentHash, linkName string
 			matcher.addStableIdentitySourceSortCandidate(candidates, stableIdentityKey, link, contentHash, linkName, sourceSort)
 		}
 	}
-	if sourceSort > 0 {
-		matcher.addUniqueSourceSortCandidate(candidates, link, contentHash, linkName, sourceSort)
+	if !matcher.requireIdentity {
+		if sourceSort > 0 {
+			matcher.addUniqueSourceSortCandidate(candidates, link, contentHash, linkName, sourceSort)
+		}
+		matcher.addSingleNodeFallbackCandidate(candidates, link, contentHash, linkName, sourceSort)
 	}
-	matcher.addSingleNodeFallbackCandidate(candidates, link, contentHash, linkName, sourceSort)
 
 	best, ok := bestSubscriptionNodeMatch(candidates)
 	if !ok {

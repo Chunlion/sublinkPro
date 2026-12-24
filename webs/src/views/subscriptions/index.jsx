@@ -10,20 +10,19 @@ import IconButton from '@mui/material/IconButton';
 import Stack from '@mui/material/Stack';
 import Alert from '@mui/material/Alert';
 import Snackbar from '@mui/material/Snackbar';
-import Tooltip from '@mui/material/Tooltip';
 import TextField from '@mui/material/TextField';
 import InputAdornment from '@mui/material/InputAdornment';
 import CircularProgress from '@mui/material/CircularProgress';
 
 // icons
 import AddIcon from '@mui/icons-material/Add';
-import RefreshIcon from '@mui/icons-material/Refresh';
 import CategoryIcon from '@mui/icons-material/Category';
 import SearchIcon from '@mui/icons-material/Search';
 import ClearIcon from '@mui/icons-material/Clear';
 
 // project imports
 import MainCard from 'ui-component/cards/MainCard';
+import RefreshButton from 'components/RefreshButton';
 import Pagination from 'components/Pagination';
 import {
   getSubscriptions,
@@ -174,8 +173,7 @@ export default function SubscriptionList() {
   const [clientUrls] = useState({});
 
   // 访问记录对话框
-  const [logsDialogOpen, setLogsDialogOpen] = useState(false);
-  const [currentLogs, setCurrentLogs] = useState([]);
+  const [logsSubscriptionId, setLogsSubscriptionId] = useState(null);
 
   // 排序模式
   const [sortingSubId, setSortingSubId] = useState(null);
@@ -953,10 +951,7 @@ export default function SubscriptionList() {
   };
 
   // === 访问记录 ===
-  const handleLogs = (sub) => {
-    setCurrentLogs(sub.SubLogs || []);
-    setLogsDialogOpen(true);
-  };
+  const handleLogs = (sub) => setLogsSubscriptionId(sub.ID);
 
   // === 排序功能 ===
   const handleStartSort = (sub) => {
@@ -1127,58 +1122,27 @@ export default function SubscriptionList() {
     <MainCard
       title={t('subscriptions.page.title')}
       secondary={
-        matchDownMd ? (
-          <Stack direction="row" spacing={1}>
-            <Tooltip title={t('subscriptions.page.actions.groupSort')}>
-              <IconButton onClick={() => setGroupSortOpen(true)} size="small">
-                <CategoryIcon />
-              </IconButton>
-            </Tooltip>
-            <Button variant="contained" startIcon={<AddIcon />} onClick={handleAdd}>
-              {t('common.add')}
-            </Button>
-          </Stack>
-        ) : (
-          <Stack direction="row" spacing={1}>
+        <>
+          {matchDownMd ? (
+            <IconButton
+              onClick={() => setGroupSortOpen(true)}
+              aria-label={t('subscriptions.page.actions.groupSort')}
+              title={t('subscriptions.page.actions.groupSort')}
+            >
+              <CategoryIcon />
+            </IconButton>
+          ) : (
             <Button variant="outlined" startIcon={<CategoryIcon />} onClick={() => setGroupSortOpen(true)}>
               {t('subscriptions.page.actions.groupSort')}
             </Button>
-            <Button variant="contained" startIcon={<AddIcon />} onClick={handleAdd}>
-              {t('subscriptions.page.actions.addSubscription')}
-            </Button>
-            <IconButton onClick={() => fetchSubscriptions(page, rowsPerPage)} disabled={loading}>
-              <RefreshIcon
-                sx={
-                  loading
-                    ? {
-                        animation: 'spin 1s linear infinite',
-                        '@keyframes spin': { from: { transform: 'rotate(0deg)' }, to: { transform: 'rotate(360deg)' } }
-                      }
-                    : {}
-                }
-              />
-            </IconButton>
-          </Stack>
-        )
+          )}
+          <Button variant="contained" size={matchDownMd ? 'small' : 'medium'} startIcon={<AddIcon />} onClick={handleAdd}>
+            {t(matchDownMd ? 'common.add' : 'subscriptions.page.actions.addSubscription')}
+          </Button>
+          <RefreshButton loading={loading} onClick={() => fetchSubscriptions(page, rowsPerPage)} />
+        </>
       }
     >
-      {matchDownMd && (
-        <Stack direction="row" justifyContent="flex-end" sx={{ mb: 2 }}>
-          <IconButton onClick={() => fetchSubscriptions(page, rowsPerPage)} disabled={loading} size="small">
-            <RefreshIcon
-              sx={
-                loading
-                  ? {
-                      animation: 'spin 1s linear infinite',
-                      '@keyframes spin': { from: { transform: 'rotate(0deg)' }, to: { transform: 'rotate(360deg)' } }
-                    }
-                  : {}
-              }
-            />
-          </IconButton>
-        </Stack>
-      )}
-
       <Stack spacing={1} sx={{ mb: 2 }}>
         <TextField
           size="small"
@@ -1354,7 +1318,9 @@ export default function SubscriptionList() {
       <QrCodeDialog open={qrDialogOpen} title={qrTitle} url={qrUrl} onClose={() => setQrDialogOpen(false)} onCopy={copyToClipboard} />
 
       {/* 访问记录对话框 */}
-      <AccessLogsDialog open={logsDialogOpen} logs={currentLogs} onClose={() => setLogsDialogOpen(false)} />
+      {logsSubscriptionId !== null && (
+        <AccessLogsDialog key={logsSubscriptionId} subscriptionId={logsSubscriptionId} onClose={() => setLogsSubscriptionId(null)} />
+      )}
 
       {/* 提示消息 */}
       <Snackbar

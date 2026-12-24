@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"io"
 	"strconv"
@@ -8,19 +9,14 @@ import (
 	"sublink/dto"
 	"sublink/models"
 	"sublink/node"
+	"sublink/services"
 	"sublink/services/scheduler"
 	"sublink/utils"
 
 	"github.com/gin-gonic/gin"
-	"github.com/robfig/cron/v3"
 )
 
 // validateCron 验证5字段Cron表达式
-func validateCron(expr string) bool {
-	parser := cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow)
-	_, err := parser.Parse(expr)
-	return err == nil
-}
 
 func normalizeAirportRequestHeaders(headers []dto.AirportRequestHeader) (models.AirportRequestHeaders, error) {
 	normalized := make(models.AirportRequestHeaders, 0, len(headers))
@@ -44,6 +40,64 @@ func normalizeAirportRequestHeaders(headers []dto.AirportRequestHeader) (models.
 		})
 	}
 	return normalized, nil
+}
+
+func bindAirportNodeRetention(c *gin.Context, request *dto.AirportNodeRetentionRequest) (*models.AirportNodeRetention, bool) {
+	if request == nil {
+		return nil, true
+	}
+	policy := models.DefaultAirportNodeRetention()
+	switch request.DelayMode {
+	case "", models.AirportRetentionOff:
+	case models.AirportRetentionPassed:
+		policy.DelayMode = request.DelayMode
+	case models.AirportRetentionBelow:
+		if request.MaxDelayMs <= 0 {
+			utils.FailWithI18n(c, "延迟阈值必须为正整数", "airports.form.retention.errors.delay", nil)
+			return nil, false
+		}
+		policy.DelayMode, policy.MaxDelayMs = request.DelayMode, request.MaxDelayMs
+	default:
+		utils.FailWithI18n(c, "无效的延迟保留条件", "airports.form.retention.errors.condition", nil)
+		return nil, false
+	}
+	switch request.SpeedMode {
+	case "", models.AirportRetentionOff:
+	case models.AirportRetentionPassed:
+		policy.SpeedMode = request.SpeedMode
+	case models.AirportRetentionAbove:
+		if request.MinSpeedMBps <= 0 {
+			utils.FailWithI18n(c, "下载速度阈值必须大于 0", "airports.form.retention.errors.speed", nil)
+			return nil, false
+		}
+		policy.SpeedMode, policy.MinSpeedMBps = request.SpeedMode, request.MinSpeedMBps
+	default:
+		utils.FailWithI18n(c, "无效的下载速度保留条件", "airports.form.retention.errors.condition", nil)
+		return nil, false
+	}
+	switch request.Match {
+	case "", models.AirportRetentionAny:
+	case models.AirportRetentionAll:
+		policy.Match = request.Match
+	default:
+		utils.FailWithI18n(c, "无效的保留条件组合方式", "airports.form.retention.errors.condition", nil)
+		return nil, false
+	}
+	if request.MaxAgeHours != nil {
+		if *request.MaxAgeHours < 0 {
+			utils.FailWithI18n(c, "有效期必须为非负整数", "airports.form.retention.errors.age", nil)
+			return nil, false
+		}
+		policy.MaxAgeHours = *request.MaxAgeHours
+	}
+	return &policy, true
+}
+
+func airportWithRetentionDefaults(airport models.Airport) models.Airport {
+	if airport.NodeRetention == (models.AirportNodeRetention{}) {
+		airport.NodeRetention = models.DefaultAirportNodeRetention()
+	}
+	return airport
 }
 
 // AirportWithStats 机场数据（包含节点统计）
@@ -95,7 +149,7 @@ func AirportList(c *gin.Context) {
 				airports[i].NodeCount = len(nodes)
 			}
 			result[i] = AirportWithStats{
-				Airport:   airports[i],
+				Airport:   airportWithRetentionDefaults(airports[i]),
 				NodeStats: models.GetAirportNodeStats(airports[i].ID),
 			}
 		}
@@ -129,7 +183,7 @@ func AirportList(c *gin.Context) {
 			airports[i].NodeCount = len(nodes)
 		}
 		result[i] = AirportWithStats{
-			Airport:   airports[i],
+			Airport:   airportWithRetentionDefaults(airports[i]),
 			NodeStats: models.GetAirportNodeStats(airports[i].ID),
 		}
 	}
@@ -158,7 +212,7 @@ func AirportGet(c *gin.Context) {
 		airport.NodeCount = len(nodes)
 	}
 
-	utils.OkDetailed(c, "获取成功", airport)
+	utils.OkDetailed(c, "获取成功", airportWithRetentionDefaults(*airport))
 }
 
 // AirportAdd 添加机场
@@ -169,7 +223,7 @@ func AirportAdd(c *gin.Context) {
 		return
 	}
 
-	if !validateCron(req.CronExpr) {
+	if !scheduler.ValidAirportCron(req.CronExpr) {
 		utils.FailWithMsg(c, "Cron表达式格式错误")
 		return
 	}
@@ -177,6 +231,10 @@ func AirportAdd(c *gin.Context) {
 	requestHeaders, err := normalizeAirportRequestHeaders(req.RequestHeaders)
 	if err != nil {
 		utils.FailWithMsg(c, err.Error())
+		return
+	}
+	retention, valid := bindAirportNodeRetention(c, req.NodeRetention)
+	if !valid {
 		return
 	}
 
@@ -203,11 +261,22 @@ func AirportAdd(c *gin.Context) {
 		ProtocolBlacklist:            req.ProtocolBlacklist,
 		NodeNamePreprocess:           req.NodeNamePreprocess,
 		DeduplicationRule:            req.DeduplicationRule,
+		NodeRetention:                models.DefaultAirportNodeRetention(),
 		NodeNameUniquify:             req.NodeNameUniquify,
 		NodeNamePrefix:               req.NodeNamePrefix,
 		NodeNameIntraUniquify:        req.NodeNameIntraUniquify,
 		AutoFillCountry:              req.AutoFillCountry,
 		BackfillExistingCountry:      req.BackfillExistingCountry,
+	}
+	if retention != nil {
+		airport.NodeRetention = *retention
+	}
+	if req.TestDialerNodeID != nil {
+		if err := models.ValidateDialerNodeID(*req.TestDialerNodeID); err != nil {
+			failDialerConfig(c, err)
+			return
+		}
+		airport.TestDialerNodeID = *req.TestDialerNodeID
 	}
 	if req.Priority != nil {
 		airport.Priority = *req.Priority
@@ -255,7 +324,7 @@ func AirportUpdate(c *gin.Context) {
 		return
 	}
 
-	if !validateCron(req.CronExpr) {
+	if !scheduler.ValidAirportCron(req.CronExpr) {
 		utils.FailWithMsg(c, "Cron表达式格式错误")
 		return
 	}
@@ -263,6 +332,10 @@ func AirportUpdate(c *gin.Context) {
 	requestHeaders, err := normalizeAirportRequestHeaders(req.RequestHeaders)
 	if err != nil {
 		utils.FailWithMsg(c, err.Error())
+		return
+	}
+	retention, valid := bindAirportNodeRetention(c, req.NodeRetention)
+	if !valid {
 		return
 	}
 
@@ -312,7 +385,13 @@ func AirportUpdate(c *gin.Context) {
 	existing.AutoFillCountry = req.AutoFillCountry
 	existing.BackfillExistingCountry = req.BackfillExistingCountry
 
-	if err := existing.Update(req.Priority); err != nil {
+	if req.TestDialerNodeID != nil && *req.TestDialerNodeID != existing.TestDialerNodeID {
+		if err := models.ValidateDialerNodeID(*req.TestDialerNodeID); err != nil {
+			failDialerConfig(c, err)
+			return
+		}
+	}
+	if err := existing.Update(req.Priority, req.TestDialerNodeID, retention); err != nil {
 		utils.FailWithMsg(c, "更新失败: "+err.Error())
 		return
 	}
@@ -352,13 +431,13 @@ func AirportBatchUpdate(c *gin.Context) {
 			utils.FailWithMsg(c, "请输入Cron表达式")
 			return
 		}
-		if !validateCron(req.CronExpr) {
+		if !scheduler.ValidAirportCron(req.CronExpr) {
 			utils.FailWithMsg(c, "Cron表达式格式错误")
 			return
 		}
 	}
 
-	updatedAirports, err := models.BatchUpdateAirports(req.IDs, models.AirportBatchUpdateParams{
+	updatedAirports, err := scheduler.GetSchedulerManager().BatchConfigureAirports(req.IDs, models.AirportBatchUpdateParams{
 		ApplyGroup:    req.ApplyGroup,
 		Group:         req.Group,
 		ApplySchedule: req.ApplySchedule,
@@ -367,16 +446,6 @@ func AirportBatchUpdate(c *gin.Context) {
 	if err != nil {
 		utils.FailWithMsg(c, "批量更新失败: "+err.Error())
 		return
-	}
-
-	if req.ApplySchedule {
-		sch := scheduler.GetSchedulerManager()
-		for _, airport := range updatedAirports {
-			if err := sch.UpdateJob(airport.ID, airport.CronExpr, airport.Enabled, airport.URL, airport.Name); err != nil {
-				utils.FailWithMsg(c, "批量更新成功，但刷新调度失败: "+err.Error())
-				return
-			}
-		}
 	}
 
 	utils.OkDetailed(c, "批量更新成功", gin.H{
@@ -431,9 +500,13 @@ func AirportPull(c *gin.Context) {
 		return
 	}
 
-	// 异步执行拉取任务
-	go scheduler.ExecuteSubscriptionTaskWithTrigger(airport.ID, airport.URL, airport.Name, models.TaskTriggerManual)
-
+	_, err = scheduler.StartSubscriptionPull(*airport, func() (*models.Task, context.Context, error) {
+		return services.GetTaskManager().CreateTask(models.TaskTypeSubUpdate, airport.Name, models.TaskTriggerManual, 0)
+	})
+	if err != nil {
+		utils.FailWithMsg(c, "创建机场拉取任务失败")
+		return
+	}
 	utils.OkWithMsg(c, "任务已提交，请稍后刷新查看结果")
 }
 

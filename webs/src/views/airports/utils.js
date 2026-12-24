@@ -14,6 +14,60 @@ export const parseAirportPriority = (value) => {
   return priority >= -2147483648 && priority <= 2147483647 ? priority : null;
 };
 
+export const createAirportRetentionForm = (policy) => ({
+  delayMode: policy?.delayMode || 'off',
+  maxDelayMs: policy?.maxDelayMs > 0 ? String(policy.maxDelayMs) : '',
+  speedMode: policy?.speedMode || 'off',
+  minSpeedMBps: policy?.minSpeedMBps > 0 ? String(policy.minSpeedMBps) : '',
+  match: policy?.match || 'any',
+  maxAgeHours: String(policy?.maxAgeHours || 24),
+  unlimited: policy?.maxAgeHours === 0
+});
+
+export const parseAirportRetentionForm = (form) => {
+  const { delayMode, speedMode, match } = form;
+  const maxDelayMs = delayMode === 'below' ? Number(form.maxDelayMs) : 0;
+  const minSpeedMBps = speedMode === 'above' ? Number(form.minSpeedMBps) : 0;
+  const enabled = delayMode !== 'off' || speedMode !== 'off';
+  const maxAgeHours = enabled ? (form.unlimited ? 0 : Number(form.maxAgeHours)) : 24;
+
+  if (delayMode === 'below' && (!Number.isInteger(maxDelayMs) || maxDelayMs <= 0 || maxDelayMs > 2147483647)) {
+    return { error: 'delay' };
+  }
+  if (speedMode === 'above' && (!Number.isFinite(minSpeedMBps) || minSpeedMBps <= 0)) {
+    return { error: 'speed' };
+  }
+  if (enabled && !form.unlimited && (!Number.isInteger(maxAgeHours) || maxAgeHours <= 0 || maxAgeHours > 2147483647)) {
+    return { error: 'age' };
+  }
+  return { policy: { delayMode, maxDelayMs, speedMode, minSpeedMBps, match, maxAgeHours } };
+};
+
+const isHwidHeader = (header) => header.key.trim().toLowerCase() === 'x-hwid';
+
+export const getAirportHwidHeaderState = (requestHeaders) => {
+  const hwidIndex = requestHeaders.findIndex(isHwidHeader);
+  if (hwidIndex === -1) {
+    const blankIndex = requestHeaders.findIndex(({ key, value }) => !key.trim() && !value.trim());
+    return { insertionIndex: blankIndex === -1 ? requestHeaders.length : blankIndex, duplicate: false };
+  }
+
+  const duplicate = requestHeaders.slice(hwidIndex + 1).some(isHwidHeader);
+  const configured = Boolean(requestHeaders[hwidIndex].value.trim());
+  return { insertionIndex: duplicate || configured ? null : hwidIndex, duplicate };
+};
+
+export const withGeneratedAirportHwid = (requestHeaders) => {
+  const { insertionIndex } = getAirportHwidHeaderState(requestHeaders);
+  if (insertionIndex === null) return requestHeaders;
+
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  const value = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  const headers = [...requestHeaders];
+  headers[insertionIndex] = { key: 'X-HWID', value };
+  return headers;
+};
+
 // Cron 表达式验证
 export const validateCronExpression = (cron) => {
   if (!cron) return false;

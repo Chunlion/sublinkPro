@@ -2,6 +2,7 @@ import PropTypes from 'prop-types';
 
 // material-ui
 import { useTheme } from '@mui/material/styles';
+import Alert from '@mui/material/Alert';
 import Autocomplete from '@mui/material/Autocomplete';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -17,7 +18,8 @@ import useResolvedColorScheme from 'hooks/useResolvedColorScheme';
 import { useTranslation } from 'react-i18next';
 
 // project imports
-import SearchableNodeSelect from 'components/SearchableNodeSelect';
+import { TextBlockEditor } from 'components/CodeEditor';
+import NodeDialerFields from './NodeDialerFields';
 import { getNodeColorChipSx, getNodeDialogPaperSx, getNodeFieldControlSx, getNodeThemeTokens } from '../nodeTheme';
 
 /**
@@ -34,7 +36,9 @@ export default function NodeDialog({
   tagOptions,
   onClose,
   onSubmit,
-  onFetchProxyNodes
+  onFetchProxyNodes,
+  airport,
+  nodeId
 }) {
   const theme = useTheme();
   const { t } = useTranslation();
@@ -56,16 +60,17 @@ export default function NodeDialog({
       </DialogTitle>
       <DialogContent dividers sx={{ bgcolor: 'transparent', borderColor: tokens.panelBorder }}>
         <Stack spacing={2} sx={{ mt: 1 }}>
-          <TextField
-            fullWidth
-            multiline
-            rows={4}
-            label={t('nodes.dialog.fields.link')}
-            value={nodeForm.link}
-            onChange={(e) => setNodeForm({ ...nodeForm, link: e.target.value })}
-            placeholder={t('nodes.dialog.fields.linkPlaceholder')}
-            sx={fieldControlSx}
-          />
+          <Stack spacing={1}>
+            <Alert severity="info" variant="outlined" role="note" sx={{ color: tokens.primaryText }}>
+              {t(isEdit ? 'nodes.dialog.fields.linkEditHelp' : 'nodes.dialog.fields.linkAddHelp')}
+            </Alert>
+            <TextBlockEditor
+              height={116}
+              label={t('nodes.dialog.fields.link')}
+              value={nodeForm.link}
+              onChange={(link) => setNodeForm({ ...nodeForm, link })}
+            />
+          </Stack>
           {isEdit && (
             <Stack spacing={1.5}>
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
@@ -99,23 +104,15 @@ export default function NodeDialog({
               </Typography>
             </Stack>
           )}
-          <SearchableNodeSelect
+          <NodeDialerFields
+            value={nodeForm}
+            onChange={(changes) => setNodeForm({ ...nodeForm, ...changes, dialerChanged: true })}
             nodes={proxyNodeOptions}
             loading={loadingProxyNodes}
-            value={nodeForm.dialerProxyName}
-            onChange={(newValue) => {
-              const name = typeof newValue === 'string' ? newValue : newValue?.Name || '';
-              setNodeForm({ ...nodeForm, dialerProxyName: name });
-            }}
-            displayField="Name"
-            valueField="Name"
-            label={t('nodes.dialog.fields.dialerProxy')}
-            placeholder={t('nodes.dialog.fields.dialerProxyPlaceholder')}
-            helperText={t('nodes.dialog.fields.dialerProxyHelper')}
-            freeSolo={true}
-            limit={50}
-            onFocus={onFetchProxyNodes}
+            onFocus={() => onFetchProxyNodes()}
             onSearch={onFetchProxyNodes}
+            airport={airport}
+            nodeId={nodeId}
             sx={fieldControlSx}
           />
           <Autocomplete
@@ -215,5 +212,7 @@ NodeDialog.propTypes = {
   tagOptions: PropTypes.array,
   onClose: PropTypes.func.isRequired,
   onSubmit: PropTypes.func.isRequired,
-  onFetchProxyNodes: PropTypes.func.isRequired
+  onFetchProxyNodes: PropTypes.func.isRequired,
+  airport: PropTypes.object,
+  nodeId: PropTypes.number
 };

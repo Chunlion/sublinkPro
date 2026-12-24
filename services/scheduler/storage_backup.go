@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 
-	"sublink/database"
 	"sublink/models"
 	backupservice "sublink/services/backup"
 	"sublink/utils"
@@ -31,6 +31,22 @@ func (sm *SchedulerManager) StartStorageBackupTasks() error {
 	return errors.Join(localErr, s3Err)
 }
 
+var localBackupScheduleMu sync.Mutex
+
+// SaveLocalBackupSchedule synchronizes the stored settings and active cron registration.
+func (sm *SchedulerManager) SaveLocalBackupSchedule(cfg backupservice.LocalConfig) (backupservice.LocalConfig, error) {
+	localBackupScheduleMu.Lock()
+	defer localBackupScheduleMu.Unlock()
+	if err := backupservice.SaveLocalConfig(cfg); err != nil {
+		return backupservice.LocalConfig{}, err
+	}
+	cfg, err := backupservice.LoadLocalConfig()
+	if err != nil {
+		return backupservice.LocalConfig{}, err
+	}
+	return cfg, sm.UpdateStorageBackupJob(JobIDLocalBackup, cfg.CronExpr, cfg.ScheduleEnabled)
+}
+
 func (sm *SchedulerManager) UpdateStorageBackupJob(jobID int, cronExpr string, enabled bool) error {
 	sm.mutex.Lock()
 	defer sm.mutex.Unlock()
@@ -50,10 +66,6 @@ func (sm *SchedulerManager) UpdateStorageBackupJob(jobID int, cronExpr string, e
 }
 
 func executeStorageBackupTask(jobID int) {
-	if !database.IsSQLite() {
-		utils.Warn("定时存储备份已跳过：当前数据库不是 SQLite")
-		return
-	}
 	var taskType models.TaskType
 	var name string
 	var run func(context.Context) (backupservice.RemoteFile, error)

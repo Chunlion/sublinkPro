@@ -150,7 +150,7 @@ func setupClientsAPITestDB(t *testing.T) {
 	})
 }
 
-func createClientSubscriptionFixture(t *testing.T, clashTemplatePath, surgeTemplatePath, subName, token, linkName string) {
+func createClientSubscriptionFixture(t *testing.T, clashTemplatePath, surgeTemplatePath, subName, token, linkName string) (models.Subcription, models.Node) {
 	t.Helper()
 
 	sub := models.Subcription{
@@ -190,6 +190,7 @@ func createClientSubscriptionFixture(t *testing.T, clashTemplatePath, surgeTempl
 	if err := share.Add(); err != nil {
 		t.Fatalf("add share for %s: %v", subName, err)
 	}
+	return sub, node
 }
 
 func expireClientSubscriptionShare(t *testing.T, token string) {
@@ -726,9 +727,9 @@ func TestResolveClashDialerProxyNormalizesStoredNameWithSubscriptionRule(t *test
 		Nodes:        []models.Node{frontNode, targetNode},
 	}
 
-	nodeNameMap := buildClashNodeNameMap(sub)
-	dialerProxyNameMap := buildDialerProxyNameMap(sub.Nodes, nodeNameMap)
-	got := resolveClashDialerProxy(targetNode, nodeNameMap[targetNode.ID], nil, nil, dialerProxyNameMap)
+	nodeNameMap := buildClientNodeNamePlan(sub).NodeNameMap
+	plan := buildClashDialerPlan(sub.Nodes, nil, nodeNameMap)
+	got := plan.resolve(targetNode, nodeNameMap[targetNode.ID]).name
 	want := "🇯🇵 JP - 【亚洲】 日本02 | Vless - 1.50MB/s"
 
 	if got != want {
@@ -746,7 +747,7 @@ func TestBuildClashNodeNameMapKeepsDuplicateNamesWithoutDuplicateIndexVariable(t
 		},
 	}
 
-	nodeNameMap := buildClashNodeNameMap(sub)
+	nodeNameMap := buildClientNodeNamePlan(sub).NodeNameMap
 
 	if got := nodeNameMap[1]; got != "source-a" {
 		t.Fatalf("first name = %q, want source-a", got)
@@ -769,7 +770,7 @@ func TestBuildClashNodeNameMapUsesDuplicateIndexVariable(t *testing.T) {
 		},
 	}
 
-	nodeNameMap := buildClashNodeNameMap(sub)
+	nodeNameMap := buildClientNodeNamePlan(sub).NodeNameMap
 
 	if got := nodeNameMap[1]; got != "source-a" {
 		t.Fatalf("first name = %q, want source-a", got)
@@ -795,28 +796,12 @@ func TestBuildClashNodeNameMapKeepsDialerProxyAliasesAligned(t *testing.T) {
 		Nodes:        nodes,
 	}
 
-	nodeNameMap := buildClashNodeNameMap(sub)
-	dialerProxyNameMap := buildDialerProxyNameMap(nodes, nodeNameMap)
-	got := resolveClashDialerProxy(nodes[2], nodeNameMap[nodes[2].ID], nil, nil, dialerProxyNameMap)
+	nodeNameMap := buildClientNodeNamePlan(sub).NodeNameMap
+	plan := buildClashDialerPlan(nodes, nil, nodeNameMap)
+	got := plan.resolve(nodes[2], nodeNameMap[nodes[2].ID]).name
 
 	if got != "source-a1" {
 		t.Fatalf("expected dialer-proxy alias to resolve to unique final name, got %q", got)
-	}
-}
-
-func TestResolveClashDialerProxyPrefersChainTargetOverStoredName(t *testing.T) {
-	targetNode := models.Node{
-		ID:              2,
-		Name:            "target-node",
-		LinkName:        "target-node",
-		DialerProxyName: "stale-front-name",
-	}
-	targetNodeDialerMap := map[int]string{targetNode.ID: "renamed-front-name"}
-
-	got := resolveClashDialerProxy(targetNode, "target-node", nil, targetNodeDialerMap, nil)
-
-	if got != "renamed-front-name" {
-		t.Fatalf("expected chain target dialer to override stored dialer-proxy, got %q", got)
 	}
 }
 

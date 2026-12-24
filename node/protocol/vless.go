@@ -3,7 +3,9 @@ package protocol
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
+	"math"
 	"net/url"
 	"sort"
 	"strconv"
@@ -50,11 +52,7 @@ func init() {
 	)
 	MustRegisterProtocol(newProxySurgeProtocolSpec(base, buildVLESSProxy, func(proxy Proxy) bool {
 		return proxyTypeMatches(proxy, "vless")
-	}, ConvertProxyToVless, func(v VLESS) string {
-		// Generic share links keep the Mihomo-only setting in node metadata.
-		v.Query.SupportX25519MLKEM768 = nil
-		return EncodeVLESSURL(v)
-	}, buildVLESSSurgeLine))
+	}, ConvertProxyToVless, EncodeVLESSURL, buildVLESSSurgeLine))
 }
 
 type VLESS struct {
@@ -161,6 +159,8 @@ func buildVLESSProxy(link Urls, config OutputConfig) (Proxy, error) {
 		realityOpts["support-x25519mlkem768"] = *link.RealityMLKEM
 	} else if vless.Query.Security == "reality" && vless.Query.SupportX25519MLKEM768 != nil {
 		realityOpts["support-x25519mlkem768"] = *vless.Query.SupportX25519MLKEM768
+	} else if vless.Query.Security == "reality" && link.DefaultRealityMLKEM {
+		realityOpts["support-x25519mlkem768"] = true
 	}
 	tls := vless.Query.Security != "" && vless.Query.Security != "none"
 	skipCert := config.Cert || vless.Query.AllowInsecure == 1
@@ -619,11 +619,53 @@ func parseVLESSXHTTPExtra(extra string) map[string]any {
 	if extra == "" {
 		return nil
 	}
+	decoder := json.NewDecoder(strings.NewReader(extra))
+	decoder.UseNumber()
 	var parsed map[string]any
-	if err := json.Unmarshal([]byte(extra), &parsed); err != nil {
+	if err := decoder.Decode(&parsed); err != nil {
 		return nil
 	}
-	return mapVLESSXHTTPFields(parsed, vlessXHTTPFields, true)
+	if _, err := decoder.Token(); err != io.EOF {
+		return nil
+	}
+	return mapVLESSXHTTPFields(normalizeVLESSXHTTPNumbers(parsed), vlessXHTTPFields, true)
+}
+
+// normalizeVLESSXHTTPNumbers converts whole JSON numbers to int64 so yaml.v3
+// emits them as integer literals. A float64 such as 1000000 is otherwise
+// rendered as 1e+06, which clients reject for integer xhttp options like
+// sc-max-each-post-bytes.
+func normalizeVLESSXHTTPNumbers(value any) map[string]any {
+	normalized, _ := normalizeVLESSXHTTPValue(value).(map[string]any)
+	return normalized
+}
+
+func normalizeVLESSXHTTPValue(value any) any {
+	switch v := value.(type) {
+	case json.Number:
+		if i, err := v.Int64(); err == nil {
+			return i
+		}
+		if f, err := v.Float64(); err == nil {
+			if math.Trunc(f) == f && f >= math.MinInt64 && f < math.MaxInt64 {
+				return int64(f)
+			}
+			return f
+		}
+		return v.String()
+	case map[string]any:
+		for key, item := range v {
+			v[key] = normalizeVLESSXHTTPValue(item)
+		}
+		return v
+	case []any:
+		for i, item := range v {
+			v[i] = normalizeVLESSXHTTPValue(item)
+		}
+		return v
+	default:
+		return value
+	}
 }
 
 func buildVLESSECHOpts(ech string) map[string]any {

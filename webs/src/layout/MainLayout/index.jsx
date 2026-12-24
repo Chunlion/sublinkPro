@@ -20,7 +20,7 @@ import Loader from 'ui-component/Loader';
 import Breadcrumbs from 'ui-component/extended/Breadcrumbs';
 
 import useConfig from 'hooks/useConfig';
-import { handlerDrawerOpen, useGetMenuMaster } from 'api/menu';
+import { getSavedDrawerOpen, handlerDrawerOpen, useGetMenuMaster } from 'api/menu';
 
 // ==============================|| MAIN LAYOUT ||============================== //
 
@@ -29,47 +29,56 @@ export default function MainLayout() {
   const downMD = useMediaQuery(theme.breakpoints.down('md'));
 
   const {
-    state: { borderRadius, miniDrawer }
+    state: { miniDrawer }
   } = useConfig();
-  const { menuMaster, menuMasterLoading } = useGetMenuMaster();
-  const drawerOpen = menuMaster?.isDashboardDrawerOpened;
+  const { menuMasterLoading } = useGetMenuMaster();
 
   useEffect(() => {
-    handlerDrawerOpen(!miniDrawer);
-  }, [miniDrawer]);
-
-  useEffect(() => {
-    downMD && handlerDrawerOpen(false);
-  }, [downMD]);
+    handlerDrawerOpen(downMD ? false : getSavedDrawerOpen(!miniDrawer));
+  }, [downMD, miniDrawer]);
 
   // horizontal menu-list bar : drawer
 
   if (menuMasterLoading) return <Loader />;
 
   return (
-    <Box sx={{ display: 'flex' }}>
+    <Box sx={{ '--shell-header-height': { xs: '60px', md: '64px' } }}>
       {/* GeoIP 缺失提示 */}
       <GeoIPWarningDialog />
 
       {/* header */}
-      <AppBar enableColorOnDark position="fixed" color="inherit" elevation={0} sx={{ bgcolor: 'background.default' }}>
-        <Toolbar sx={{ p: 2 }}>
+      <AppBar
+        enableColorOnDark
+        position="sticky"
+        color="inherit"
+        elevation={0}
+        sx={{ height: 'var(--shell-header-height)', bgcolor: 'background.paper' }}
+      >
+        <Toolbar
+          disableGutters
+          sx={{
+            height: '100%',
+            '&&': { minHeight: 0 },
+            px: { xs: 1.5, md: 2 },
+            '@media (pointer: coarse)': { '& button.MuiAvatar-root': { width: 'clamp(34px, 11vw, 44px)', height: 44 } },
+            '& button:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 }
+          }}
+        >
           <Header />
         </Toolbar>
       </AppBar>
 
-      {/* menu / drawer */}
-      <Sidebar />
+      <Box sx={{ display: 'flex' }}>
+        {/* menu / drawer */}
+        <Sidebar />
 
-      {/* main content */}
-      <MainContentStyled {...{ borderRadius, open: drawerOpen }}>
-        <Box sx={{ ...{ px: { xs: 0 } }, minHeight: 'calc(100vh - 128px)', display: 'flex', flexDirection: 'column' }}>
-          {/* breadcrumb */}
-          <Breadcrumbs />
+        {/* main content */}
+        <MainContentStyled>
+          {downMD && <Breadcrumbs card={false} title={false} icon={false} sx={{ mb: 1 }} />}
           <Outlet />
           <Footer />
-        </Box>
-      </MainContentStyled>
+        </MainContentStyled>
+      </Box>
 
       {/* 任务进度悬浮按钮 */}
       <TaskProgressFab />

@@ -257,10 +257,12 @@ type Config struct {
 
 // 代理链接的结构体
 type Urls struct {
-	RealityMLKEM    *bool
-	Url             string
-	DialerProxyName string
-	ClashExtra      string
+	RealityMLKEM        *bool
+	DefaultRealityMLKEM bool // Enable only for final compatible Mihomo subscriptions.
+	Url                 string
+	DialerProxyName     string
+	OmitDialerProxy     bool // Explicitly suppress a dialer embedded in a protocol link.
+	ClashExtra          string
 }
 
 // RealityMLKEM 返回 Mihomo YAML 的源值，nil 与显式 false 必须保持不同。
@@ -397,6 +399,9 @@ func LinkToProxy(link Urls, config OutputConfig) (Proxy, error) {
 	}
 	if err := ApplyClashExtra(&proxy, link.ClashExtra); err != nil {
 		return Proxy{}, err
+	}
+	if link.OmitDialerProxy {
+		proxy.Dialer_proxy = ""
 	}
 	return proxy, nil
 }
@@ -598,15 +603,16 @@ func decodeClash(proxys []Proxy, yamlfile string, removed map[string]bool, custo
 			members := cg.Proxies
 			if len(skipped) > 0 {
 				members = slices.DeleteFunc(slices.Clone(members), func(name string) bool { return skipped[name] })
-				if len(cg.Proxies) > 0 && len(members) == 0 {
-					members = []string{"REJECT"}
-				}
+			}
+			empty := len(members) == 0
+			if empty {
+				members = []string{"REJECT"}
 			}
 			groupMap := map[string]any{
 				"name":          cg.Name,
 				"type":          cg.Type,
 				"proxies":       members,
-				"_custom_group": true, // 标记为自定义代理组，不追加所有节点
+				"_custom_group": empty, // Value records the legacy fallback for an empty generated group.
 			}
 
 			// 根据组类型添加相应配置
@@ -652,6 +658,7 @@ func decodeClash(proxys []Proxy, yamlfile string, removed map[string]bool, custo
 		}
 	}
 
+	automatic := make(map[int]clashAutomaticMembers)
 	for i, pg := range proxyGroups {
 		proxyGroup, ok := pg.(map[string]any)
 		if !ok {
@@ -662,7 +669,7 @@ func decodeClash(proxys []Proxy, yamlfile string, removed map[string]bool, custo
 		var membersNode *yaml.Node
 		members, _ := proxyGroup["proxies"].([]any)
 		// 过滤在下方几个 continue 之前：即使不追加节点，也可能需要同步删除成员。
-		needsMembers := len(skipped) > 0 && len(members) > 0 || proxyGroup["type"] != "relay" && proxyGroup["_custom_group"] != true && !shouldPreserveProxyGroup(proxyGroup)
+		needsMembers := len(skipped) > 0 && len(members) > 0 || proxyGroup["type"] != "relay" && !shouldPreserveProxyGroup(proxyGroup)
 		if i < len(groupNodes.Content) && needsMembers {
 			groupNode := groupNodes.Content[i]
 			if groupNode.Kind == yaml.AliasNode {
@@ -708,9 +715,11 @@ func decodeClash(proxys []Proxy, yamlfile string, removed map[string]bool, custo
 		}
 
 		// 自定义代理组（由链式代理规则生成）已有自己的节点列表，跳过节点追加
-		if isCustom, ok := proxyGroup["_custom_group"].(bool); ok && isCustom {
+		if empty, ok := proxyGroup["_custom_group"].(bool); ok {
 			// 删除内部标记，避免输出到配置文件
 			delete(proxyGroup, "_custom_group")
+			generated, _ := proxyGroup["proxies"].([]string)
+			automatic[i] = clashAutomaticMembers{count: len(generated), syntheticFallback: empty}
 			proxyGroups[i] = proxyGroup
 			continue
 		}
@@ -764,6 +773,7 @@ func decodeClash(proxys []Proxy, yamlfile string, removed map[string]bool, custo
 				}
 				membersNode.Content = slices.Replace(membersNode.Content, placeholderIndex, placeholderIndex+1, inserted...)
 			}
+			automatic[i] = clashAutomaticMembers{start: placeholderIndex, count: len(ProxiesNameList), syntheticFallback: len(newProxies) == 0}
 			// 只有占位符且没有任何可用节点时（例如全部节点被过滤），mihomo 不接受空代理组，使用 REJECT 兜底
 			if len(newProxies) == 0 {
 				newProxies = []any{"REJECT"}
@@ -784,6 +794,7 @@ func decodeClash(proxys []Proxy, yamlfile string, removed map[string]bool, custo
 			for _, newProxy := range ProxiesNameList {
 				validProxies = append(validProxies, newProxy)
 			}
+			automatic[i] = clashAutomaticMembers{count: len(validProxies), syntheticFallback: len(validProxies) == 0}
 			// 如果仍然为空，插入后备：节点全部被过滤时使用 REJECT，避免流量绕过代理直连；否则保持原有的 DIRECT
 			if len(validProxies) == 0 {
 				if len(skipped) > 0 {
@@ -812,6 +823,10 @@ func decodeClash(proxys []Proxy, yamlfile string, removed map[string]bool, custo
 		if err := appendClashItem(groupNodes, group); err != nil {
 			return nil, err
 		}
+	}
+
+	if err := checkClashDocument(&document, groupNodes, automatic); err != nil {
+		return nil, err
 	}
 
 	// 将修改后的内容写回文件

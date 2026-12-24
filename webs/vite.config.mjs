@@ -8,6 +8,8 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const API_URL = `${env.VITE_APP_BASE_NAME}`;
   const PORT = 3000;
+  const backend = env.VITE_API_URL || 'http://localhost:8080';
+  const mcpProxy = { target: backend, changeOrigin: false, xfwd: true, secure: false };
 
   return {
     server: {
@@ -18,8 +20,10 @@ export default defineConfig(({ mode }) => {
       host: true,
       // API proxy configuration
       proxy: {
+        '/api/mcp': mcpProxy,
+        '/.well-known/oauth-': { ...mcpProxy },
         '/api': {
-          target: env.VITE_API_URL || 'http://localhost:8080',
+          target: backend,
           changeOrigin: true,
           secure: false
         }
@@ -83,7 +87,7 @@ export default defineConfig(({ mode }) => {
       host: true
     },
     define: {
-      global: 'window'
+      global: 'globalThis'
     },
     resolve: {
       alias: {
@@ -129,8 +133,8 @@ export default defineConfig(({ mode }) => {
           maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
           // 缓存静态资源（排除 html，因为后端会动态注入配置）
           globPatterns: ['**/*.{js,css,ico,png,svg,woff,woff2}'],
-          // TypeScript worker is loaded on demand by Monaco and does not need precaching.
-          globIgnores: ['**/ts.worker-*.js'],
+          // Monaco 仅在打开编辑器时加载，避免登录后预下载整个编辑器。
+          globIgnores: ['**/LocalEditor-*', '**/ts.worker-*', '**/tsMode-*', '**/yaml.worker-*'],
           // 导航请求使用 NetworkFirst 策略
           // 这样每次都会尝试从服务器获取最新的 index.html（带配置注入）
           navigateFallback: null, // 禁用默认的导航回退

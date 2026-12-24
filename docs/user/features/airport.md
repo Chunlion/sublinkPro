@@ -1,6 +1,6 @@
-English | [简体中文](airport.zh-CN.md)
+[简体中文](airport.zh-CN.md) | English
 
-[Guide index](../README.md)
+[Guide index](../README.en.md)
 
 # Airport Subscription Management
 
@@ -36,6 +36,16 @@ These statistics summarize the airport's current nodes, not a completed run or p
 Changing YAML formatting, comments, or node order preserves matching node IDs, remarks, tags, test results, and direct subscription selections. This also applies to existing nodes whose links match on the first refresh after upgrading.
 
 If a selected HTTP provider fails or some entries cannot be converted, the refresh imports the usable nodes and keeps unmatched existing nodes. The task result indicates that the snapshot was incomplete. A refresh with no usable nodes fails and keeps existing nodes. A database write failure rolls back the refresh.
+
+#### Keep historical nodes based on test results
+
+Configure **Historical node retention** in the airport editor. It is disabled by default. A complete refresh evaluates only saved nodes that disappeared from the original upstream subscription and would otherwise be removed. Usual filtering and deduplication still apply to entries that appear upstream. When a historical node conflicts with a node actually synced to the same airport, the synced node takes precedence. Upstream entries skipped by cross-airport deduplication do not participate in that airport's historical protocol-field deduplication.
+
+- The latency condition accepts a successful latest check, optionally below a threshold in ms. The download condition accepts a successful latest speed test, optionally above a threshold in MB/s. A value equal to the threshold does not qualify.
+- When both conditions are enabled, match either by default or choose to require both. Set both conditions to Off to disable retention.
+- Test results are valid for the last **24 hours** by default. Change the number of hours or select Unlimited. Each condition uses its own latest saved result.
+
+Kept nodes retain their IDs, tags, test results, and downstream subscription selections. The task summary shows how many historical nodes were kept. The next complete refresh reevaluates nodes after a settings change, failed retest, or result expiry. A scheduled node check or a post-update check of the entire airport can retest historical nodes. Post-update checks limited to changed and new nodes exclude nodes that were only kept.
 
 ### Clash / mihomo `proxy-providers` compatibility
 
@@ -132,7 +142,7 @@ Notes:
 
 ### Mihomo REALITY MLKEM per node
 
-For a VLESS node with `security=reality`, open the node's raw protocol editor → Advanced settings → **Mihomo REALITY MLKEM**. **Keep original** (default) preserves the imported `reality-opts.support-x25519mlkem768` value, including explicit `false`; absent source values remain absent. **Enable** writes boolean `true`; **Disable** writes boolean `false`. Changing only this setting leaves the original share link unchanged. Explicit choices stay attached to the matched node when its subscription refreshes.
+For a VLESS node with `security=reality`, open the node's raw protocol editor → Advanced settings → **Mihomo REALITY MLKEM**. **Default on** preserves explicit source values (including `false`) and otherwise adds `support-x25519mlkem768: true` only for final Mihomo-compatible YAML exports. **Enable** writes boolean `true`; **Disable** writes boolean `false`. Changing only this setting leaves the original share link unchanged. Explicit choices stay attached to the matched node when its subscription refreshes.
 
 The override applies only to final Mihomo output (`client=clash`, `mihomo`, `clashmeta` or `clash-meta`). Other Sub-Store targets, including Egern and Shadowrocket, receive the original source value without this override and use Sub-Store's native mapping. VLESS share links do not carry this setting. Public key, Short ID, SNI, fingerprint, flow and certificate verification are unchanged. This controls one Mihomo option; it is not a general compatibility switch or a guarantee that handshakes will succeed.
 
@@ -196,6 +206,14 @@ Notes:
 - Custom Header values are sent with airport subscription requests.
 - If “fetch usage information” is enabled, the system reuses the same custom Header values when refreshing airport usage.
 - `User-Agent` is managed as a separate field. Custom Header does not allow another `User-Agent` entry.
+
+If your provider requires a device ID, select **Enable X-HWID** under **Request Settings → Custom request headers**. The button generates a fixed ID for this airport. You can also enter an ID authorized by your provider in the resulting header. Save the airport and use **Pull now** to verify the setup. Manual pulls, scheduled updates, and enabled usage checks reuse the same ID. The first registration may use a device slot with your provider. Delete the `X-HWID` row and save to stop sending the ID.
+
+### Set a default check dialer
+
+In the airport editor’s advanced settings, select **Default check dialer**. Existing and newly imported nodes from that airport can inherit this setting. Edit an individual node to choose another dialer or select **Use no node dialer**. Clearing the airport setting removes the inherited dialer for the next run.
+
+The default covers latency and download checks, along with IP and unlock checks enabled for the run. **Use proxy download** controls upstream fetching. [Chain rules and node subscription defaults](chain-proxy.md#node-dialers-and-subscription-export) control the user subscription. A missing configured dialer causes the check to report an error.
 
 ### Configure scheduled updates
 

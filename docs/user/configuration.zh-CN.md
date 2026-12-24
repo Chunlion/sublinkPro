@@ -1,6 +1,6 @@
-[English](configuration.md) | 简体中文
+简体中文 | [English](configuration.md)
 
-[返回指南目录](README.zh-CN.md)
+[返回指南目录](README.md)
 
 # 配置说明
 
@@ -127,13 +127,17 @@ SublinkPro 现在支持通过 `dsn` 统一配置数据库连接，支持以下�
 - `postgres://`
 - `postgresql://`
 
-如果 `dsn` 为空，系统会自动退回到 SQLite，并使用 `db_path/sublink.db` 作为数据库文件。
+未配置 DSN 时，SublinkPro 会打开 `db_path/sublink.db`，并启用 SQLite 预写日志（WAL）。升级时继续使用同一个文件。请将数据库放在可写的本地文件系统上，以便 SQLite 创建 `-wal` 和 `-shm` 文件。
 
 ### SQLite 示例
 
 ```yaml
 dsn: sqlite:///app/db/sublink.db
 ```
+
+使用显式 SQLite DSN 时，如果 DSN 未指定日志模式，SQLite 会沿用数据库当前的模式。要显式启用 WAL，可用 `sqlite:///app/db/sublink.db?_pragma=journal_mode%28WAL%29` 并替换为实际数据库路径。
+
+WAL 模式在重启后仍会保留。要保留或切回 `DELETE` 模式，请停止 SublinkPro 和其他正在使用该文件的进程，再用原数据库路径和包含 `_pragma=journal_mode%28DELETE%29` 的显式 DSN 启动 SublinkPro。
 
 ### MySQL 示例
 
@@ -152,7 +156,7 @@ dsn: postgres://user:pass@postgres:5432/sublink?sslmode=disable
 
 ## 从 SQLite 迁移到 MySQL / PostgreSQL
 
-如果您的旧实例一直使用 SQLite，现在希望迁移到 MySQL 或 PostgreSQL，建议使用内置的“数据库迁移”功能。
+如果您的旧实例一直使用 SQLite，现在希望迁移到 MySQL 或 PostgreSQL，建议使用内置的“数据库迁移”功能。该功能也支持从 MySQL 或 PostgreSQL 实例导出的[系统备份 ZIP](features/backup.zh-CN.md)。
 
 ### 迁移前准备
 
@@ -190,9 +194,9 @@ dsn: postgres://user:pass@postgres:5432/sublink?sslmode=disable
 
 1. 点击右上角头像菜单
 2. 选择 **系统备份**
-3. 下载生成的 `backup.zip`
+3. 在本地备份区域点击 **即时生成并下载系统备份**，保存生成的 ZIP 文件
 
-推荐使用 `backup.zip` 作为迁移源文件，因为它会同时包含：
+推荐使用备份 ZIP 作为迁移源文件，因为它会同时包含：
 
 - `db` 目录中的 SQLite 数据库文件
 - `template` 目录中的模板文件
@@ -208,7 +212,7 @@ dsn: postgres://user:pass@postgres:5432/sublink?sslmode=disable
 
 然后按以下步骤操作：
 
-1. 上传旧实例导出的 `backup.zip`
+1. 上传旧实例导出的备份 ZIP
 2. 根据需要选择是否迁移 `AccessKey`
 3. 根据需要选择是否迁移“订阅访问日志”
 4. 勾选“我已确认本次导入会覆盖当前实例的业务数据”

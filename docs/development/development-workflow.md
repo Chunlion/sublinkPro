@@ -1,12 +1,12 @@
-English | [简体中文](development-workflow.zh-CN.md)
+[简体中文](development-workflow.zh-CN.md) | English
 
-[Guide index](README.md)
+[Guide index](README.en.md)
 
 # Development Workflow
 
 ## 1. Locate the change
 
-Start from the [development guide](getting-started.md) to find the entry point and normal callers. Keep routes in routers/, HTTP handlers in api/, business rules in services/, and persistence in models/. Update the frontend client and UI together with any changes to their API contract. Check the [configuration reference](../user/configuration.md) before altering defaults or config precedence.
+Start from the [development guide](getting-started.md) to find the entry point and normal callers. Identify the owning package or module and source file for each responsibility using the [required code standards](code-standards.md). Update the frontend client and UI together with any changes to their API contract. Check the [configuration reference](../user/configuration.md) before altering defaults or config precedence.
 
 ## 2. Implement and exercise the behavior
 
@@ -24,6 +24,8 @@ Evaluate what the handler actually does, including actions reachable through rea
 
 ## 3. Validate locally
 
+Review the full diff using the [code review checklist](code-standards.md#review-checklist). Fix violations of ownership, scope, and error-handling rules before submitting for review.
+
 | Scope | Commands |
 | --- | --- |
 | Backend | Format changed Go files with gofmt, then run go build ./..., golangci-lint run, and go test ./... from the root. |
@@ -34,4 +36,4 @@ When the change crosses layers, verify the normal user flow end to end. Coding a
 
 ## 4. Submit for review
 
-Follow [CONTRIBUTING.md](../../CONTRIBUTING.md). Open PRs against dev, describe how the change was verified, and review the automation report. After pushing fixes, use /recheck as described in [PR automated checks](getting-started.md#6-pr-automated-checks).
+Follow [the contribution guide](../../CONTRIBUTING.en.md). Open PRs against dev, describe how the change was verified, and review the automation report. After pushing fixes, use /recheck as described in [PR automated checks](getting-started.md#6-pr-automated-checks).

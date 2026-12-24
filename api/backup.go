@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"sublink/database"
 	"sublink/models"
 	"sublink/services"
 	backupservice "sublink/services/backup"
@@ -137,10 +136,6 @@ func UploadWebDAVBackup(c *gin.Context) {
 	if !requireBackupAdmin(c) {
 		return
 	}
-	if !database.IsSQLite() {
-		utils.FailWithI18n(c, "WebDAV 系统备份当前仅支持 SQLite 数据库", "settings.backup.api.sqliteOnly", nil)
-		return
-	}
 	cfg, err := backupservice.LoadConfig()
 	if err != nil {
 		utils.FailWithI18n(c, "读取 WebDAV 设置失败: "+err.Error(), "settings.backup.api.loadFailed", map[string]any{"message": err.Error()})
@@ -199,40 +194,14 @@ func restoreBackup(c *gin.Context, req backupRestoreRequest, source string, copy
 	if source != "WebDAV" {
 		keyPrefix = "settings.backup.storageApi"
 	}
-	tempFile, err := createDatabaseMigrationUploadFile(".zip")
-	if err != nil {
-		utils.FailWithI18n(c, "创建恢复临时文件失败", keyPrefix+".restoreFailed", map[string]any{"message": err.Error()})
-		return
-	}
-	tempPath := tempFile.Name()
-	cleanup := func() {
-		_ = tempFile.Close()
-		_ = os.Remove(tempPath)
-	}
-	if _, err := copyBackup(c.Request.Context(), strings.TrimSpace(req.Filename), tempFile); err != nil {
-		cleanup()
-		utils.FailWithI18n(c, "读取 "+source+" 备份失败: "+err.Error(), keyPrefix+".restoreFailed", map[string]any{"message": err.Error()})
-		return
-	}
-	if err := tempFile.Close(); err != nil {
-		_ = os.Remove(tempPath)
-		utils.FailWithI18n(c, "保存 "+source+" 备份失败", keyPrefix+".restoreFailed", map[string]any{"message": err.Error()})
-		return
-	}
-
-	includeAccessKeys := true
-	if req.IncludeAccessKeys != nil {
-		includeAccessKeys = *req.IncludeAccessKeys
-	}
+	includeAccessKeys := req.IncludeAccessKeys == nil || *req.IncludeAccessKeys
 	options := services.DatabaseMigrationOptions{IncludeSubLogs: req.IncludeSubLogs, IncludeAccessKeys: includeAccessKeys}
-	task, ctx, err := services.GetTaskManager().CreateTask(models.TaskTypeDatabaseMigration, source+" 恢复: "+req.Filename, models.TaskTriggerManual, 1)
+	id, err := services.StartBackupRestore(c.Request.Context(), source, strings.TrimSpace(req.Filename), options, "", copyBackup)
 	if err != nil {
-		_ = os.Remove(tempPath)
-		utils.FailWithI18n(c, "创建恢复任务失败: "+err.Error(), keyPrefix+".restoreFailed", map[string]any{"message": err.Error()})
+		utils.FailWithI18n(c, "读取 "+source+" 备份或启动恢复失败: "+err.Error(), keyPrefix+".restoreFailed", map[string]any{"message": err.Error()})
 		return
 	}
-	utils.OkDetailedI18n(c, source+" 恢复任务已启动", gin.H{"taskId": task.ID}, keyPrefix+".restoreStarted", nil)
-	go services.RunDatabaseMigrationTask(ctx, task.ID, tempPath, req.Filename, options)
+	utils.OkDetailedI18n(c, source+" 恢复任务已启动", gin.H{"taskId": id}, keyPrefix+".restoreStarted", nil)
 }
 
 func webDAVConfigFromRequest(c *gin.Context) (backupservice.Config, error) {

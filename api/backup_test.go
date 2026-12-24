@@ -40,9 +40,6 @@ func setupBackupAPITestDB(t *testing.T) {
 	if err := models.InitSettingCache(); err != nil {
 		t.Fatal(err)
 	}
-	if err := models.InitTaskCache(); err != nil {
-		t.Fatal(err)
-	}
 	t.Cleanup(func() {
 		database.DB = oldDB
 		database.Dialect = oldDialect
@@ -50,7 +47,6 @@ func setupBackupAPITestDB(t *testing.T) {
 		if oldDB != nil {
 			_ = models.InitUserCache()
 			_ = models.InitSettingCache()
-			_ = models.InitTaskCache()
 		}
 		testutil.CloseDB(t, db)
 	})
@@ -108,7 +104,7 @@ func TestGetWebDAVBackupSettingsDoesNotExposePassword(t *testing.T) {
 	}
 }
 
-func TestUploadWebDAVBackupRejectsNonSQLiteDatabase(t *testing.T) {
+func TestUploadWebDAVBackupValidatesConfigOnPostgres(t *testing.T) {
 	setupBackupAPITestDB(t)
 	database.Dialect = database.DialectPostgres
 	recorder := performBackupRequest(t, "admin", UploadWebDAVBackup)
@@ -116,7 +112,7 @@ func TestUploadWebDAVBackupRejectsNonSQLiteDatabase(t *testing.T) {
 	if response.Code != 500 {
 		t.Fatalf("body code = %d, want 500", response.Code)
 	}
-	if !strings.Contains(recorder.Body.String(), "settings.backup.api.sqliteOnly") {
+	if !strings.Contains(recorder.Body.String(), "settings.backup.api.uploadFailed") {
 		t.Fatalf("unexpected response: %s", recorder.Body.String())
 	}
 }

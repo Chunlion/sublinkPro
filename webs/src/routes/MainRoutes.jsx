@@ -17,6 +17,7 @@ const RuleProvidersPage = Loadable(lazy(() => import('views/rule-providers')));
 const TemplateList = Loadable(lazy(() => import('views/templates')));
 const ScriptList = Loadable(lazy(() => import('views/scripts')));
 const AccessKeyList = Loadable(lazy(() => import('views/accesskeys')));
+const MCPConsent = Loadable(lazy(() => import('views/accesskeys/MCPConsent')));
 const UserSettings = Loadable(lazy(() => import('views/settings')));
 const SystemMonitor = Loadable(lazy(() => import('views/monitor')));
 const TagList = Loadable(lazy(() => import('views/tags')));
@@ -103,6 +104,10 @@ const MainRoutes = {
     {
       path: 'accesskey',
       element: <AccessKeyList />
+    },
+    {
+      path: 'accesskey/mcp/consent',
+      element: <MCPConsent />
     },
     {
       path: 'settings',

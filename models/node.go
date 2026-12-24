@@ -37,6 +37,8 @@ type Node struct {
 	LinkCountry        string //节点所属国家、落地IP国家
 	LandingIP          string //落地IP地址
 	DialerProxyName    string
+	DialerProxyMode    string `gorm:"size:16;not null;default:inherit" json:",omitempty"`
+	DialerProxyNodeID  int    `gorm:"not null;default:0" json:",omitempty"`
 	Source             string `gorm:"default:'manual'"`
 	SourceID           int
 	SourceSort         int `gorm:"default:0"` // 上游订阅中的顺序（从1开始；0表示未初始化）
@@ -504,6 +506,9 @@ func UpdateNodeFields(id int, updates map[string]any) error {
 // Add 添加节点
 func (node *Node) Add() error {
 	node.NormalizeNameModeDefaults()
+	if node.DialerProxyMode == "" {
+		node.DialerProxyMode = defaultNodeDialerMode(node.DialerProxyName, node.DialerProxyNodeID)
+	}
 	if err := EnsureNodeNameAvailable(node.Name, node.ID); err != nil {
 		return err
 	}
@@ -519,7 +524,7 @@ func (node *Node) Add() error {
 }
 
 // Update 更新节点
-func (node *Node) Update() error {
+func (node *Node) Update(writeDialer bool) error {
 	node.NormalizeNameModeDefaults()
 	if err := EnsureNodeNameAvailable(node.Name, node.ID); err != nil {
 		return err
@@ -535,8 +540,12 @@ func (node *Node) Update() error {
 	}
 	node.syncLinkHash()
 	node.UpdatedAt = time.Now()
+	fields := []string{"Name", "NameMode", "Link", "ClashExtra", "LinkHash", "Group", "LinkName", "LinkAddress", "LinkHost", "LinkPort", "LinkCountry", "Protocol", "ContentHash", "UpdatedAt", "MihomoRealityMLKEM", "MihomoRealityMLKEMSource"}
+	if writeDialer {
+		fields = append(fields, "DialerProxyName", "DialerProxyMode", "DialerProxyNodeID")
+	}
 	// Write-Through: 先写数据库
-	err := database.DB.Model(node).Select("Name", "NameMode", "Link", "ClashExtra", "LinkHash", "DialerProxyName", "Group", "LinkName", "LinkAddress", "LinkHost", "LinkPort", "LinkCountry", "Protocol", "ContentHash", "UpdatedAt").Updates(node).Error
+	err := database.DB.Model(node).Select(fields).Updates(node).Error
 	if err != nil {
 		return err
 	}
@@ -547,7 +556,11 @@ func (node *Node) Update() error {
 		cachedNode.Link = node.Link
 		cachedNode.ClashExtra = node.ClashExtra
 		cachedNode.LinkHash = node.LinkHash
-		cachedNode.DialerProxyName = node.DialerProxyName
+		if writeDialer {
+			cachedNode.DialerProxyName = node.DialerProxyName
+			cachedNode.DialerProxyMode = node.DialerProxyMode
+			cachedNode.DialerProxyNodeID = node.DialerProxyNodeID
+		}
 		cachedNode.Group = node.Group
 		cachedNode.LinkName = node.LinkName
 		cachedNode.LinkAddress = node.LinkAddress
@@ -556,6 +569,8 @@ func (node *Node) Update() error {
 		cachedNode.LinkCountry = node.LinkCountry
 		cachedNode.Protocol = node.Protocol
 		cachedNode.ContentHash = node.ContentHash
+		cachedNode.MihomoRealityMLKEM = node.MihomoRealityMLKEM
+		cachedNode.MihomoRealityMLKEMSource = node.MihomoRealityMLKEMSource
 		cachedNode.UpdatedAt = node.UpdatedAt
 		cachedNode.EffectiveNameValue = cachedNode.EffectiveName()
 		nodeCache.Set(node.ID, cachedNode)
@@ -1019,8 +1034,20 @@ func (node *Node) List() ([]Node, error) {
 	return nodes, nil
 }
 
+// VisitCachedNodes visits the in-memory nodes under the cache read lock.
+// The callback must not call other node cache operations.
+func VisitCachedNodes(visit func(Node)) {
+	nodeCache.Visit(visit)
+}
+
+// CachedNodeCount returns the number of nodes currently in memory.
+func CachedNodeCount() int {
+	return nodeCache.Count()
+}
+
 type NodeFilter struct {
 	Search          string   // 搜索关键词（匹配节点名称或链接）
+	SearchNamesOnly bool     // Restrict matches to public names for callers without link access.
 	Group           string   // 分组过滤
 	Source          string   // 来源过滤
 	Protocol        string   // 协议类型过滤（如 vmess, vless, trojan 等）
@@ -1147,7 +1174,7 @@ func (node *Node) ListWithFilters(filter NodeFilter) ([]Node, error) {
 		unlockRules = []UnlockFilterRule{{Provider: filter.UnlockProvider, Status: filter.UnlockStatus, Keyword: filter.UnlockKeyword}}
 	}
 	unlockRuleMode := NormalizeUnlockRuleMode(filter.UnlockRuleMode)
-	needsUnlockSummary := searchLower != "" || len(unlockRules) > 0
+	needsUnlockSummary := (searchLower != "" && !filter.SearchNamesOnly) || len(unlockRules) > 0
 
 	// 使用缓存的 Filter 方法
 	nodes := nodeCache.Filter(func(n Node) bool {
@@ -1164,8 +1191,9 @@ func (node *Node) ListWithFilters(filter NodeFilter) ([]Node, error) {
 			nameLower := strings.ToLower(n.EffectiveName())
 			remarkLower := strings.ToLower(n.Name)
 			linkNameLower := strings.ToLower(n.LinkName)
-			linkLower := strings.ToLower(n.Link)
-			if !strings.Contains(nameLower, searchLower) && !strings.Contains(remarkLower, searchLower) && !strings.Contains(linkNameLower, searchLower) && !strings.Contains(linkLower, searchLower) && !MatchUnlockSummary(unlockSummary, "", "", searchLower) {
+			matchesName := strings.Contains(nameLower, searchLower) || strings.Contains(remarkLower, searchLower) || strings.Contains(linkNameLower, searchLower)
+			matchesDetails := !filter.SearchNamesOnly && (strings.Contains(strings.ToLower(n.Link), searchLower) || MatchUnlockSummary(unlockSummary, "", "", searchLower))
+			if !matchesName && !matchesDetails {
 				return false
 			}
 		}
@@ -1719,31 +1747,6 @@ func BatchUpdateGroup(ids []int, group string) error {
 		}
 	}
 	PruneGroupNodeOrders(removedByGroup)
-	return nil
-}
-
-// BatchUpdateDialerProxy 批量更新节点前置代理 - 使用事务保证原子性
-func BatchUpdateDialerProxy(ids []int, dialerProxyName string) error {
-	if len(ids) == 0 {
-		return nil
-	}
-
-	// 使用事务更新
-	err := database.WithTransaction(func(tx *gorm.DB) error {
-		return tx.Model(&Node{}).Where("id IN ?", ids).Update("dialer_proxy_name", dialerProxyName).Error
-	})
-
-	if err != nil {
-		return err
-	}
-
-	// 事务成功后更新缓存
-	for _, id := range ids {
-		if n, ok := nodeCache.Get(id); ok {
-			n.DialerProxyName = dialerProxyName
-			nodeCache.Set(id, n)
-		}
-	}
 	return nil
 }
 
@@ -2313,6 +2316,34 @@ func chunkNodeInfoUpdates(updates []NodeInfoUpdate, chunkSize int) [][]NodeInfoU
 	return chunks
 }
 
+type NodeTotals struct {
+	Total          int `json:"total"`
+	Available      int `json:"available"`
+	DelayPassCount int `json:"delayPassCount"`
+	SpeedPassCount int `json:"speedPassCount"`
+}
+
+func GetNodeTotals() (NodeTotals, error) {
+	var node Node
+	nodes, err := node.List()
+	if err != nil {
+		return NodeTotals{}, err
+	}
+	result := NodeTotals{Total: len(nodes)}
+	for _, node := range nodes {
+		if node.DelayStatus == "success" && node.DelayTime > 0 {
+			result.DelayPassCount++
+		}
+		if node.SpeedStatus == "success" && node.Speed > 0 {
+			result.SpeedPassCount++
+		}
+		if node.Speed > 0 && node.DelayTime > 0 {
+			result.Available++
+		}
+	}
+	return result, nil
+}
+
 // GetFastestSpeedNode 获取最快速度节点
 func GetFastestSpeedNode() *Node {
 	nodes := nodeCache.Filter(func(n Node) bool {
@@ -2587,11 +2618,11 @@ func getSourceStatLabel(node Node) string {
 	return node.Source
 }
 
-func isNodeDelayPass(node Node) bool {
+func (node Node) LatencyTestPassed() bool {
 	return node.DelayStatus == constants.StatusSuccess && node.DelayTime > 0
 }
 
-func isNodeSpeedPass(node Node) bool {
+func (node Node) DownloadTestPassed() bool {
 	return node.SpeedStatus == constants.StatusSuccess && node.Speed > 0
 }
 
@@ -2619,8 +2650,8 @@ func GetDashboardGroupedStats() DashboardGroupedStats {
 	noTagStat := &TagStat{Name: "无标签", Color: "#9e9e9e"}
 
 	for _, node := range allNodes {
-		delayPass := isNodeDelayPass(node)
-		speedPass := isNodeSpeedPass(node)
+		delayPass := node.LatencyTestPassed()
+		speedPass := node.DownloadTestPassed()
 
 		addDashboardGroupedBucket(protocolStats, getProtocolStatLabel(node), delayPass, speedPass)
 		addDashboardGroupedBucket(groupStats, getGroupStatLabel(node), delayPass, speedPass)

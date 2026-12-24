@@ -152,7 +152,7 @@ Demo mode restricts node mutations, IP detail lookups, and clearing the IP cache
 ### Add Node
 **POST** `/nodes/add` — **form**
 - **Required:** `link` (proxy URI, WireGuard config text, or Clash YAML containing `proxies:`)
-- Optional: `name`, `nameMode` (`link` = use upstream name, `remark` = use custom `name`; `custom` is accepted as an alias of `remark`), `dialerProxyName`, `group`
+- Optional: `name`, `nameMode` (`link` = use upstream name, `remark` = use custom `name`; `custom` is accepted as an alias of `remark`), `dialerProxyName`, `dialerProxyMode`, `dialerProxyNodeId`, `group`
 - Mieru accepts standard `mieru://` and simple `mierus://` share links. One share link adds one node. Clash/mihomo subscription export skips nodes whose bindings cannot be expressed as one server, one transport and one port or contiguous port range. Clash/mihomo YAML imports generate simple links.
 - Sudoku accepts official `sudoku://` short links and Clash/mihomo YAML `type: sudoku` entries. The protocol filter value is `sudoku`. `/c?client=clash` and `/c?client=mihomo` export these nodes as YAML. The native v2ray and Surge outputs skip them.
 - MASQUE accepts compatible `masque://` links and Mihomo YAML `type: masque` entries. The protocol filter value is `masque`. Use `client=clash` or `client=mihomo` for YAML and `client=uri` for node links. These outputs carry the client private key. The native v2ray and Surge outputs skip MASQUE.
@@ -160,7 +160,9 @@ Demo mode restricts node mutations, IP detail lookups, and clearing the IP cache
 ### Update Node
 **POST** `/nodes/update` — **form**
 - Located by `id` when provided; otherwise falls back to legacy `oldlink` (and/or `oldname`).
-- Fields: `id`, `oldname`, `oldlink`, `link` (required, the new/confirmed link), `name`, `nameMode`, `dialerProxyName`, `group`, `tags`
+- Fields: `id`, `oldname`, `oldlink`, `link` (required, the new/confirmed link), `name`, `nameMode`, `dialerProxyName`, `dialerProxyMode`, `dialerProxyNodeId`, `group`, `tags`
+
+The dialer mode may be `shared` for checks and the subscription default, `test_only` for checks only, `group` for a subscription policy group, `inherit` for the airport check default, or `off` to clear the node’s default and skip inheritance. Use `dialerProxyNodeId` for a saved node, such as `dialerProxyMode=test_only` and `dialerProxyNodeId=17`. Use `dialerProxyName` for a policy-group name or legacy name. Omit the dialer fields to retain the existing setup. Database upgrade assigns `shared` to nodes with a saved dialer name and `inherit` to nodes without a dialer. New nodes without a dialer use `inherit`. A valid subscription chain rule takes priority over the node default. With `test_only` and no rule, Clash/Mihomo output omits the target node’s `dialer-proxy`.
 
 ### Delete Node
 **DELETE** `/nodes/delete` (query: `?id=123`)
@@ -170,7 +172,7 @@ Demo mode restricts node mutations, IP detail lookups, and clearing the IP cache
 
 ### Batch Update Group / Dialer-Proxy / Source / Country (all JSON)
 - **POST** `/nodes/batch-update-group` — `{"ids":[...], "group":"US"}`
-- **POST** `/nodes/batch-update-dialer-proxy` — `{"ids":[...], "dialerProxyName":"..."}`
+- **POST** `/nodes/batch-update-dialer-proxy` — `{"ids":[1,2], "dialerProxyMode":"test_only", "dialerProxyNodeId":17}`. Omit the mode to keep each node’s existing usage when changing its dialer.
 - **POST** `/nodes/batch-update-source` — `{"ids":[...], "source":"..."}`
 - **POST** `/nodes/batch-update-country` — `{"ids":[...], "country":"US"}` manually assigns the same country code to selected nodes. Empty `country` clears the country marker.
 - **POST** `/nodes/batch-fill-country` — **JSON** `{"airportId":123, "onlyEmpty":true}` fills node countries from enabled country rules by matching each node name. `airportId` is optional; when omitted, it scans all nodes. This is rule-based filling of empty/missing country values, not landing-IP detection. Use `/nodes/batch-update-country` when you already know the exact country code to set.
@@ -209,6 +211,8 @@ VLESS and Trojan URL parameters `spx` and `pqv` map to raw fields `Query.SpiderX
 
 Subscription conversion preserves `reality-opts.support-x25519mlkem768` via the VLESS URL parameter `support-x25519mlkem768`. Values `true` and `false` remain distinct from omission. Node raw fields expose `Query.SupportX25519MLKEM768`; updates accept booleans or strings `"true"` / `"false"`, and `""` or `null` clears the override. Plain TLS output does not gain REALITY options from this parameter.
 
+For the custom build, VLESS REALITY nodes also expose the separate raw field `MihomoRealityMLKEM` (`""`, `"enable"`, `"disable"`). The default keeps explicit source values and enables MLKEM when a source value is absent for Mihomo output. Explicit per-node enable/disable takes precedence. The override does not modify the stored source link or affect other clients.
+
 
 ---
 
@@ -230,6 +234,12 @@ Demo mode restricts subscription and chain-rule mutations. Node and chain previe
 
 ### Get Subscriptions
 **GET** `/subcription/get` (query: `?page=1&pageSize=20`). Paginated → `{items, total, ...}`; without paging → array. Each subscription includes ordered `Nodes`, `Groups`, `Airports`, and `Scripts` relation arrays when present.
+Supported clients can pass `includeLogs=false` to skip reading `SubLogs`. Demo mode omits access logs from the list.
+
+### Get Subscription Access Logs
+**GET** `/subcription/:id/access-logs` — returns the selected subscription's access log records, including client IP, region, visit count, and last visit. Requires authentication and is restricted in demo mode.
+
+Both this endpoint and `GET /shares/logs?shareId=123` return a legacy array when called without paging. Pass `page=1&pageSize=20` to receive `{items, total, filteredTotal}` inside `data`. `pageSize` accepts 1–100 and defaults to 20. The optional `keyword` filters IP and region across all records. `sortBy` accepts `ip`, `region`, `count`, and `date`, and `sortOrder` accepts `asc` and `desc`. The default sort is newest first.
 
 ### Delete Subscription
 **DELETE** `/subcription/delete` (query: `?id=123`)
@@ -295,7 +305,9 @@ Pass this rule as `NodeNameRule` in the existing subscription add, update, or pr
 - **DELETE** `/subcription/{id}/chain-rules/{ruleId}`
 - **PUT** `/subcription/{id}/chain-rules/{ruleId}/toggle`
 - **GET** `/subcription/{id}/chain-options`
-- **GET** `/subcription/{id}/chain-rules/preview`
+- **GET** `/subcription/{id}/chain-rules/preview` — full chain graph and node matches in the existing `none` script context. Pass `?view=export-dialers` for the Clash/Mihomo node and chain settings before protocol link parsing and `subMod` scripts, including `exportDialer` and `exportSource` (`rule`, `node`, or `none`). In either view, `entryProxy` is the first hop.
+
+`/c?client=clash`, `/c?client=mihomo`, and `/c?client=stash` return HTTP `502` and a diagnostic when the dependency graph cannot be rendered safely. Depending on the group definition, this can report a cycle path, an unavailable reference, or a missing configured fallback. Automatic member lists exclude candidates that would close a cycle.
 
 ---
 
@@ -633,8 +645,8 @@ List and detail responses include `priority`, a signed 32-bit integer. Lists are
 
 - **GET** `/airports` (query: `?page=1&pageSize=20`) — list. Each item includes `nodeStats.hasTestedNodes`: whether any current node has a latency/speed check timestamp or terminal status (`success`, `timeout`, `error`), including failed checks. `delayPassCount` / `speedPassCount` remain latency/download pass counts; `0 / 0` does not imply untested. This is current-node evidence, not task progress or run completion; removed nodes no longer contribute.
 - **GET** `/airports/{id}` — one
-- **POST** `/airports` — **JSON** create. Key fields (see `dto.AirportRequest`): `name`(required), `url`(required, valid URL), `cronExpr`(required), `priority`, `enabled`, `group`, `downloadWithProxy`, `proxyLink`, `userAgent`, `fetchUsageInfo`, `skipTLSVerify`, plus filter/rename/dedup fields (`nodeNameWhitelist`, `nodeNameBlacklist`, `protocolWhitelist`, `protocolBlacklist`, `nodeNamePreprocess`, `deduplicationRule`, `nodeNameUniquify`, ...), and country-fill fields (`autoFillCountry`, `backfillExistingCountry`).
-- **PUT** `/airports/{id}` — **JSON** update (same schema)
+- **POST** `/airports` — **JSON** create. Key fields (see `dto.AirportRequest`): `name`(required), `url`(required, valid URL), `cronExpr`(required), `priority`, `enabled`, `group`, `downloadWithProxy`, `proxyLink`, `testDialerNodeId`, `userAgent`, `fetchUsageInfo`, `skipTLSVerify`, plus filter/rename/dedup fields (`nodeNameWhitelist`, `nodeNameBlacklist`, `protocolWhitelist`, `protocolBlacklist`, `nodeNamePreprocess`, `deduplicationRule`, `nodeNameUniquify`, ...), and country-fill fields (`autoFillCountry`, `backfillExistingCountry`).
+- **PUT** `/airports/{id}` — **JSON** update (same schema). `testDialerNodeId` sets the default for inherited node checks. Omit it to retain the setting or send `0` to clear it. It does not set a subscription dialer.
 - **POST** `/airports/batch-update` — **JSON** `{ids:[...], applyGroup, group, applySchedule, cronExpr}`
 - **DELETE** `/airports/{id}` (query: `?deleteNodes=false`)
 - **POST** `/airports/pull-all` — pull all enabled airports now
@@ -642,6 +654,28 @@ List and detail responses include `priority`, a signed 32-bit integer. Lists are
 - **POST** `/airports/{id}/refresh-usage`
 
 Pull endpoints enqueue a task. A partial upstream response can import usable entries while retaining unmatched existing nodes, and the task result identifies the partial refresh. A failed database write rolls the refresh back. See [airport subscription management](https://github.com/ZeroDeng01/sublinkPro/blob/main/docs/user/features/airport.md) for node preservation behavior.
+
+Airport create, update, list, and detail support the `nodeRetention` object:
+
+```json
+{
+  "nodeRetention": {
+    "delayMode": "below",
+    "maxDelayMs": 250,
+    "speedMode": "above",
+    "minSpeedMBps": 5,
+    "match": "any",
+    "maxAgeHours": 24
+  }
+}
+```
+
+- `delayMode`: `off`, `passed`, or `below`. `below` requires a positive integer `maxDelayMs`.
+- `speedMode`: `off`, `passed`, or `above`. `above` requires a positive `minSpeedMBps`. Both threshold modes require success and use strict comparisons.
+- `match`: `any` (default) or `all`. `maxAgeHours`: nonnegative integer, default `24`, with `0` meaning unlimited. The age limit is inclusive and applied to each test's saved timestamp.
+- Both modes default to `off`. An update that omits `nodeRetention` keeps the stored policy. Supplying the object replaces the policy, using defaults for omitted fields.
+
+Retention applies only during complete pulls and only to nodes missing from the original upstream list. Existing filter and deduplication results take precedence. Historical protocol-field deduplication uses the nodes actually synced to the same airport. When retention is enabled, the completed pull task reports the number kept as `retained`.
 
 Country-fill fields apply during airport pulls and use Country Rules against upstream node names:
 
@@ -867,7 +901,7 @@ Proxy gateway management requires an authenticated administrator. Demo mode rest
   `idleTimeoutSeconds` (0-86400), `maxConnectionDurationSeconds` (0-604800), `healthCheckEnabled`,
   `healthCheckIntervalSeconds` (10-3600), `healthCheckTimeoutSeconds` (1-30), and candidate-pool arrays
   `candidateGroups`, `candidateSources`, `candidateProtocols`, `candidateCountries`, `candidateTags`, `stickySessionEnabled`,
-  `stickySessionMode` (`client_ip` or `username`), and `stickySessionTtlSeconds` (60-604800).
+  `stickySessionMode` (`client_ip`, `username`, or `target_host`), and `stickySessionTtlSeconds` (60-604800).
   Candidate-pool fields combine with AND; values inside one field combine with OR. Empty arrays do not restrict the pool.
   `candidateTags` contains full, case-sensitive node tag names from `GET /api/v1/tags/list`.
   Optional fields may be omitted to preserve saved values for legacy clients. `0` disables either connection timeout.
@@ -881,8 +915,8 @@ Proxy gateway management requires an authenticated administrator. Demo mode rest
 - **GET/POST** `/api/v1/proxy-gateway/accounts` — list or create independent credentials bound to routing profiles. Plaintext passwords are never returned.
 - **PUT/DELETE** `/api/v1/proxy-gateway/accounts/:id` — replace or delete an independent account; an omitted/empty update password keeps the saved password.
 - **GET** `/api/v1/proxy-gateway/routing-profiles` — list the virtual `default` routing profile and saved custom profiles.
-- **POST** `/api/v1/proxy-gateway/routing-profiles` — create a custom routing profile with an independent candidate pool and routing settings, including `candidateTags`.
-- **PUT** `/api/v1/proxy-gateway/routing-profiles/:id` — replace a custom profile. Omit `candidateTags` or pass `[]` to clear its tag filter.
+- **POST** `/api/v1/proxy-gateway/routing-profiles` — create a custom routing profile with an independent candidate pool and routing settings, including `candidateTags`. Custom profiles accept `stickySessionMode` as `profile_account` (the default for new and existing profiles) or `target_host`. Set `stickySessionEnabled: true` to use the selected mode.
+- **PUT** `/api/v1/proxy-gateway/routing-profiles/:id` — replace a custom profile. Omit `candidateTags` or pass `[]` to clear its tag filter. Omit `stickySessionMode` to preserve the saved mode.
 - **DELETE** `/api/v1/proxy-gateway/routing-profiles/:id` — delete a custom profile; the reserved `default` profile cannot be deleted.
 - **GET** `/api/v1/proxy-gateway/node-stats` — return a server-paginated page of candidate nodes. Omit `listenerId` to sum forwarding counts across running listeners, or pass an ID to scope them. Pass `allProfiles=true` to include candidates from all enabled profiles. Otherwise `profileId` selects the candidate pool and defaults to `default`. Counts cover all traffic to those nodes within the selected listeners. Supports `keyword`, `status`, `sortBy`, `sortOrder`, `page`, and `pageSize` (maximum `100`). Items include health state, latency source, active/success/failure counters, smart score, cooldown, and last-routed time. `healthListenerId` identifies the listener supplying health, latency, and smart score. `probeRunning` indicates an active sweep on any selected listener.
 - **POST** `/api/v1/proxy-gateway/stats/reset` — reset connection and traffic totals across running listeners while keeping live connections. Counts reflect traffic after the reset. Returns business code `409` if the gateway is stopped.
@@ -896,11 +930,13 @@ Proxy gateway management requires an authenticated administrator. Demo mode rest
 
 Read the saved configuration from `/settings`. The public settings contain `hasPassword`, optional `maskedPassword`, `running`, and optional `boundAddress`. Omitting `password` preserves the saved password, while `clearPassword: true` clears it. Status counters, active connections, and in-memory sticky leases belong to the current gateway server lifetime and reset after stop/reapply. TCP CONNECT supports multiple listeners, independent profile-bound accounts, adapter reuse, pre-reply candidate retry, exponential failure cooldown, smart P2C load balancing, sticky sessions, connection limits, idle/duration timeouts, active health probing, and live monitoring. UDP ASSOCIATE and BIND are not implemented.
 
+With `target_host`, clients and accounts accessing the same requested hostname or literal IP share a sticky lease within the same listener and routing policy. The key ignores ports and URL paths, and uses the full hostname. Each successful outbound dial refreshes the TTL.
+
 Listener `protocol` is stored inside the existing listener JSON. Old entries and omitted create fields default to `socks5`; PUT with omitted protocol preserves its current value. Unknown values fail validation. The saved gateway address and port provide the initial SOCKS5 listener `default` when no explicit listener list is saved. Edit its endpoint or protocol through the listener API. This field is unrelated to outbound `candidateProtocols`. No top-level protocol setting, additional fixed service port, new environment variable, or external proxy process is required.
 
 HTTP supports absolute `http://` requests and HTTPS CONNECT (not inbound TLS/HTTP2/Upgrade). It consumes `Proxy-Authorization: Basic` using the same account/profile rules, returns 407 on failed authentication and never forwards proxy credentials to the origin. Usernames containing colons are SOCKS5-only. Each keep-alive request authenticates/routes anew, without cross-request upstream pooling; retries only cover dialing before request bytes. Non-loopback authentication restrictions apply to all modes. TCP counts remain per client connection; ordinary HTTP traffic counters measure forwarded bodies, tunnel counters measure payload. Connection metadata describes the current/latest request; `idle` means waiting for another request. Gateway controls cover HTTP and hijacked CONNECT lifetimes. See the [Proxy Gateway guide](https://github.com/ZeroDeng01/sublinkPro/blob/main/docs/user/features/proxy-gateway.md) for username formats, sticky sessions, and curl examples.
 
-**Database migration:** **POST** `/settings/database-migration/import` — **multipart/form-data** (upload a backup.zip / .db)
+**Database migration:** **POST** `/settings/database-migration/import` — **multipart/form-data** (upload a system backup ZIP or a SQLite .db, .sqlite or .sqlite3 file)
 
 Database migration and WebDAV restore import the source API encryption key with the original ciphertext. A missing source key adds a task warning and preserves the current data key. An explicit encryption key in the environment or config file still takes precedence on restart.
 
@@ -967,7 +1003,7 @@ S3-compatible storage endpoints:
 - **GET** `/api/v1/backup/s3/download?filename=<name>` — download privately via SublinkPro.
 - **POST** `/api/v1/backup/s3/restore` — restore with the same JSON body and task lifecycle as WebDAV.
 
-Creating persistent local, WebDAV and S3 backups requires SQLite. Before storage or rotation, generated ZIPs must fit the restore limits: 10,000 entries, 2 GiB per file and 4 GiB total uncompressed. A private S3 bucket/prefix is recommended. Public links reflect existing permissions; SublinkPro does not modify ACLs. Retention (0–1000) runs only after a successful new backup and removes only generated ZIPs; remote deletion requires permission. Manual backup generation and uploads create task records.
+Immediate downloads and manual or scheduled local, WebDAV and S3 backups support SQLite, MySQL and PostgreSQL. MySQL and PostgreSQL export application table definitions and data to `db/mysql.sql` and `db/postgresql.sql` respectively. The SQL can initialize an empty database of the same engine. MySQL backup requires `mysqldump` or `mariadb-dump`. PostgreSQL backup requires a compatible `pg_dump`. Restore a SublinkPro ZIP through the migration flow on any supported database. The importer accepts current SQL, older data-only SQL and historical SQLite backup archives. Before storage or rotation, generated ZIPs must fit the restore limits: 10,000 entries, 2 GiB per file and 4 GiB total uncompressed. A private S3 bucket/prefix is recommended. Public links reflect existing permissions; SublinkPro does not modify ACLs. Retention (0–1000) runs only after a successful new backup and removes only generated ZIPs; remote deletion requires permission. Manual backup generation and uploads create task records.
 
 Local, WebDAV and S3 restore reuse the database migration workflow and overwrite current business data. It preserves the current instance's JWT and the local credentials and settings for Cloudflare Tunnel, local/remote backup, and the SOCKS5 gateway (accounts, listeners, routing profiles). Restoring disconnects active SOCKS5 connections and reloads the gateway against the restored nodes. HTTPS is required unless `allowInsecureHttp` is explicitly enabled. Private, loopback, and reserved targets require `allowPrivateNetwork`. Uploads and downloads are limited to 1 GiB.
 
@@ -1023,3 +1059,31 @@ HTTP 403 JSON codes: `hwid_required`, `hwid_invalid`, `device_revoked`, `device_
 Reverse proxies and subscription sidecars must preserve `User-Agent`, `X-HWID`, `X-Device-OS`, and `X-Device-Model` on `/c/`. Do not replace missing identities. Repeated HWID headers and comma-separated values produced by proxy merging are both rejected as `hwid_invalid`. Validate header forwarding with a `HEAD` request through the public subscription URL; health checks on `/api/v1/version` cannot verify this path. See [subscription share troubleshooting](https://github.com/ZeroDeng01/sublinkPro/blob/main/docs/user/features/subscription-share.md#reverse-proxies-and-http-403-troubleshooting).
 
 Database migration and WebDAV restoration import bound and revoked devices together with their shares and clear target device records during replacement. Old backups without a device table remain supported and restore without device bindings.
+
+## MCP access
+
+MCP clients send Streamable HTTP requests to `POST /api/mcp` with an MCP key in `Authorization: Bearer` or `X-API-Key`, or an OAuth access token in `Authorization: Bearer` over HTTPS. Each request accepts one authentication source. A matching localhost or private-IP HTTP endpoint accepts keys from local sources. Missing, invalid and expired credentials get HTTP 401. The HTTPS challenge includes protected resource metadata for OAuth. `tools/list` shows permitted tools and `tools/call` checks the same module and access level.
+
+`tools/list` returns the complete authorized catalog in one response without a continuation cursor. The tool call quota returns a structured `RATE_LIMITED` tool result. Initialization and tool discovery use the transport budget. An HTTP 429 from SublinkPro includes `Retry-After` and `X-Sublink-MCP-Rate-Limit` with the value `authentication`, `transport`, or `oauth`.
+
+Administrator Web management uses `/api/v1/mcp`. Send the Web session in the Authorization header.
+
+| Method and path below `/api/v1/mcp` | Contract |
+| --- | --- |
+| GET `/settings` | Read `settings` and `modules`. A module has `name` and `write` fields. `explicit: true` indicates opt-in modules such as sensitive exports, backup transfer and recovery. |
+| PUT `/settings` | Save `enabled` and `publicOrigin`, optionally with `rateLimits`. An omitted `rateLimits` retains the saved limits. Invalid addresses return HTTP 400 with `mcp.errors.origin` or `mcp.errors.httpsRequired`. |
+| GET / POST `/keys` | List your keys or create one with `name`, `permissions` and either RFC 3339 `expiresAt` or `permanent: true`. Omit both for the 90-day default. The creation response includes the one-time `token`. Permanent keys have `expiresAt: null` and remain revocable. |
+| DELETE `/keys/:id` | Revoke your key |
+| DELETE `/keys/:id/record` | Permanently delete your revoked or expired key |
+| GET / POST `/oauth-clients` | List clients or register one with `name`, `redirectUri` and maximum `permissions`. The creation response includes its one-time `secret`. |
+| DELETE `/oauth-clients/:id` | Revoke the client and its grants |
+| DELETE `/oauth-clients/:id/record` | Permanently delete a revoked client and its grants, tokens and pending authorizations |
+| GET `/grants`, DELETE `/grants/:id` | List or revoke your OAuth grants |
+| DELETE `/grants/:id/record` | Permanently delete your inactive grant and its tokens |
+| GET / POST `/consents/:id` | Bind and read an authorization request, or reply with `approve` and `permissions`. A successful decision returns `redirectUrl`. |
+
+The `rateLimits` object contains `transport` and `tools`, each with integer `perSecond` and `burst` fields. The defaults are `{"transport":{"perSecond":30,"burst":120},"tools":{"perSecond":5,"burst":30}}`. Transport allows up to 120 per second with a burst of 480. Tools allow up to 60 per second with a burst of 240. Each field has a minimum of 1. Invalid limits return HTTP 400 with `mcp.errors.rateLimits`.
+
+Deleting an active record returns HTTP 409 with `mcp.errors.recordActive`. Missing records return HTTP 404 with `mcp.errors.recordMissing`.
+
+For example, `{"nodes":"write","subscriptions":"read"}` grants node reads and writes, plus subscription reads. Omitted modules grant no access. See the [MCP connection guide](https://github.com/ZeroDeng01/sublinkPro/blob/dev/docs/user/features/mcp.md) for OAuth discovery and client configuration.

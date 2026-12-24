@@ -7,6 +7,7 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 
 // project imports
+import TelegramCommunityLink from 'components/TelegramCommunityLink';
 import useConfig from 'hooks/useConfig';
 
 export default function Footer() {
@@ -14,11 +15,12 @@ export default function Footer() {
   const { version } = useConfig();
 
   return (
-    <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', pt: 3, mt: 'auto' }}>
+    <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1, pt: 3, mt: 'auto' }}>
       <Typography variant="caption" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
         &copy;{' '}
         <Typography
           component={RouterLink}
+          variant="inherit"
           to="https://github.com/Chunlion/sublinkPro"
           target="_blank"
           sx={{ textDecoration: 'none', color: 'primary.main' }}
@@ -26,7 +28,7 @@ export default function Footer() {
           SublinkPro {version || 'dev'}
         </Typography>
       </Typography>
-      <Stack direction="row" sx={{ gap: 1.5, alignItems: 'center', justifyContent: 'space-between' }}>
+      <Stack direction="row" sx={{ gap: 1.5, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
         <Link
           component={RouterLink}
           to="https://github.com/Chunlion/sublinkPro"
@@ -57,6 +59,7 @@ export default function Footer() {
         >
           {t('footer.feedback')}
         </Link>
+        <TelegramCommunityLink />
       </Stack>
     </Stack>
   );

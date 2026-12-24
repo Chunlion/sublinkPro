@@ -1,6 +1,6 @@
-English | [简体中文](frontend-theme-guidelines.zh-CN.md)
+[简体中文](frontend-theme-guidelines.zh-CN.md) | English
 
-[Guide index](README.md)
+[Guide index](README.en.md)
 
 # Frontend Theme Guidelines
 
@@ -50,6 +50,14 @@ If you change shared theme infrastructure such as `webs/src/themes/*`, `webs/src
 ### Variant Coverage
 
 If a module has desktop and mobile variants, dialog and fullscreen mobile modes, drawer and inline-panel variants, or both list-card and detail-panel entry points, theme work must cover the full set rather than only the desktop or primary path.
+
+### Main layout regression checks
+
+Repeat these checks in light and dark modes.
+
+1. At a viewport width of 2560 CSS pixels, open the airport list. The page card should fill the space between the sidebar and the right edge, with a 24px gutter on each side. Collapsing the sidebar should widen the card by the same amount.
+2. At 390px with touch emulation and 50 unread notifications, check that the entire badge fits inside the header and clears the language button. Open the notifications and verify the count.
+3. As an administrator, select **System Backup** from the avatar menu, switch to **Profile**, then repeat the shortcut. Both attempts should show the Backup tab without starting a download. A non-administrator should see no backup shortcut.
 
 ### High-Risk Components
 

@@ -124,7 +124,7 @@ func TestGroupNodeOrderPrunesOnNodeLifecycleAndCleanup(t *testing.T) {
 
 	// Moving n3 to another group prunes n3.ID
 	n3.Group = "g2"
-	if err := (&n3).Update(); err != nil {
+	if err := (&n3).Update(false); err != nil {
 		t.Fatalf("move n3: %v", err)
 	}
 	orders, _ = GetGroupNodeOrders([]string{"g1"})

@@ -1,6 +1,6 @@
-English | [简体中文](configuration.zh-CN.md)
+[简体中文](configuration.zh-CN.md) | English
 
-[Guide index](README.md)
+[Guide index](README.en.md)
 
 # Configuration
 
@@ -127,13 +127,17 @@ SublinkPro now supports unified database connection configuration through `dsn`,
 - `postgres://`
 - `postgresql://`
 
-If `dsn` is empty, the system falls back to SQLite and uses `db_path/sublink.db` as the database file.
+If no DSN is configured, SublinkPro opens `db_path/sublink.db` and enables SQLite write-ahead logging (WAL). On upgrade, it opens the same file. Use a writable local filesystem for the database and its `-wal` and `-shm` files.
 
 ### SQLite example
 
 ```yaml
 dsn: sqlite:///app/db/sublink.db
 ```
+
+With an explicit SQLite DSN, SQLite uses the database's current journal mode unless the DSN sets one. To enable WAL explicitly, use `sqlite:///app/db/sublink.db?_pragma=journal_mode%28WAL%29` with your database path.
+
+WAL persists across restarts. To retain or restore `DELETE` mode, stop SublinkPro and any other processes using the file, then restart SublinkPro with the same path and `_pragma=journal_mode%28DELETE%29` in its explicit DSN.
 
 ### MySQL example
 
@@ -152,7 +156,7 @@ dsn: postgres://user:pass@postgres:5432/sublink?sslmode=disable
 
 ## Migrate from SQLite to MySQL / PostgreSQL
 
-If an old instance has always used SQLite and you want to migrate to MySQL or PostgreSQL, use the built in “Data Migration” feature.
+If an old instance has always used SQLite and you want to migrate to MySQL or PostgreSQL, use the built-in Data Migration feature. It also accepts [system backup ZIPs](features/backup.md) exported from MySQL or PostgreSQL instances.
 
 ### Before migration
 
@@ -190,9 +194,9 @@ After signing in to the old instance:
 
 1. Click the avatar menu in the upper right.
 2. Choose **System Backup**.
-3. Download the generated `backup.zip`.
+3. In the local backup section, select **Download fresh system backup** and save the ZIP file.
 
-Using `backup.zip` is recommended because it includes:
+Using the backup ZIP is recommended because it includes:
 
 - The SQLite database file from the `db` directory
 - Template files from the `template` directory
@@ -208,7 +212,7 @@ After starting the new instance, open:
 
 Then:
 
-1. Upload the `backup.zip` exported from the old instance.
+1. Upload the backup ZIP exported from the old instance.
 2. Choose whether to migrate `AccessKey`.
 3. Choose whether to migrate subscription access logs.
 4. Check “I confirm that this import will overwrite business data in the current instance”.

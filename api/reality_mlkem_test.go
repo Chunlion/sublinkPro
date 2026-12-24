@@ -158,7 +158,14 @@ func TestRealityMLKEMFinalTargetAndOverridePriority(t *testing.T) {
 		if err := json.NewDecoder(r.Body).Decode(&received); err != nil {
 			t.Error(err)
 		}
-		_, _ = w.Write([]byte(`{"status":"success","data":{"par_res":"converted"}}`))
+		result := "converted"
+		if received.Client == "ClashMeta" {
+			// New upstream validates converted YAML dependencies, so echo a valid YAML proxy list.
+			result = received.Data
+		}
+		if err := json.NewEncoder(w).Encode(map[string]any{"status": "success", "data": map[string]string{"par_res": result}}); err != nil {
+			t.Error(err)
+		}
 	}))
 	defer server.Close()
 	saveSubStoreSettings(t, server.URL, []string{"egern", "shadowrocket", "sing-box", "json", "uri", "clashmeta"})
@@ -176,7 +183,7 @@ func TestRealityMLKEMFinalTargetAndOverridePriority(t *testing.T) {
 				if response.Code != http.StatusOK {
 					t.Fatalf("%s: status %d", client, response.Code)
 				}
-				if client == "surge" || client == "v2ray" {
+				if client == "surge" || client == "v2ray" || client == "uri" {
 					body := response.Body.String()
 					if client == "v2ray" {
 						body = utils.Base64Decode(body)
@@ -192,7 +199,7 @@ func TestRealityMLKEMFinalTargetAndOverridePriority(t *testing.T) {
 				}
 				want := source
 				if client == "clash" || client == "mihomo" || client == "clashmeta" {
-					if setting == "enable" {
+					if setting == "enable" || (setting == "" && source == nil) {
 						want = new(true)
 					}
 					if setting == "disable" {
@@ -220,6 +227,33 @@ func TestRealityMLKEMFinalTargetAndOverridePriority(t *testing.T) {
 			if !ok || cached.MihomoRealityMLKEM != setting || (cached.MihomoRealityMLKEMSource == nil) != (source == nil) || (source != nil && *cached.MihomoRealityMLKEMSource != *source) {
 				t.Fatal("rendering mutated shared node settings")
 			}
+		}
+	}
+}
+
+func TestMihomoDefaultRespectsCanonicalURL(t *testing.T) {
+	for _, item := range []struct {
+		query    string
+		source   *bool
+		override string
+		want     bool
+	}{
+		{"", nil, "", true},
+		{"&support-x25519mlkem768=false", nil, "", false},
+		{"&support-x25519mlkem768=false", new(true), "", false},
+		{"&support-x25519mlkem768=1", new(false), "", true},
+		{"", new(false), "", false},
+		{"&support-x25519mlkem768=true", nil, "disable", false},
+		{"&support-x25519mlkem768=false", nil, "enable", true},
+	} {
+		n := models.Node{Link: strings.Replace(realityMLKEMTestLink, "#reality", item.query+"#reality", 1), MihomoRealityMLKEMSource: item.source, MihomoRealityMLKEM: item.override}
+		proxy, err := protocol.LinkToProxy(protocol.Urls{Url: n.Link, RealityMLKEM: nodeRealityMLKEM(n, true), DefaultRealityMLKEM: true}, protocol.OutputConfig{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := proxy.RealityMLKEM()
+		if got == nil || *got != item.want {
+			t.Fatalf("query=%q override=%q: got %v want %v", item.query, item.override, got, item.want)
 		}
 	}
 }

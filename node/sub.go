@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -276,6 +277,7 @@ func expandClashProxyProviders(ctx context.Context, client *http.Client, rootSub
 		providerProxies, err := fetchClashProxyProvider(ctx, client, item.Name, providerURL, rootHost, userAgent, requestHeaders)
 		config.Proxies = append(config.Proxies, providerProxies...)
 		if err != nil {
+			err = subscriptionRequestError(err)
 			utils.Warn("proxy-provider【%s】获取或解析失败: %v", item.Name, err)
 			providerErrors = append(providerErrors, fmt.Sprintf("%s: %v", item.Name, err))
 		}
@@ -354,6 +356,15 @@ func orderedClashProviderNames(config *ClashConfig) []string {
 	sort.Strings(remainingNames)
 	providerNames = append(providerNames, remainingNames...)
 	return providerNames
+}
+
+// subscriptionRequestError keeps upstream subscription URLs and their query credentials out of diagnostics.
+func subscriptionRequestError(err error) error {
+	var requestFailure *url.Error
+	if errors.As(err, &requestFailure) {
+		return requestFailure.Err
+	}
+	return err
 }
 
 func fetchClashProxyProvider(ctx context.Context, client *http.Client, providerName string, providerURL string, rootSubscriptionHost string, userAgent string, requestHeaders models.AirportRequestHeaders) ([]protocol.Proxy, error) {
@@ -573,15 +584,16 @@ func LoadClashConfigFromURLWithReporter(ctx context.Context, id int, urlStr stri
 	// 创建请求并设置 User-Agent（使用传入的 context）
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, urlStr, nil)
 	if err != nil {
-		utils.Error("URL %s，创建请求失败:  %v", urlStr, err)
-		return nil, nil, err
+		utils.Error("机场 ID %d 创建订阅请求失败", id)
+		return nil, nil, subscriptionRequestError(err)
 	}
 
 	applyRequestHeaders(req, userAgent, requestHeaders)
 
 	resp, err := client.Do(req)
 	if err != nil {
-		utils.Error("URL %s，获取Clash配置失败:  %v", urlStr, err)
+		err = subscriptionRequestError(err)
+		utils.Error("机场 ID %d 获取订阅失败: %v", id, err)
 		// 检测是否为 TLS 证书相关错误，给出更明确的提示
 		var title, message string
 		if isTLSError(err) {
@@ -637,7 +649,7 @@ func LoadClashConfigFromURLWithReporter(ctx context.Context, id int, urlStr stri
 
 	data, err := io.ReadAll(io.LimitReader(resp.Body, subscriptionResponseSizeLimit+1))
 	if err != nil {
-		utils.Error("URL %s，读取Clash配置失败:  %v", urlStr, err)
+		utils.Error("机场 ID %d 读取订阅响应失败: %v", id, err)
 		// 发送读取失败通知
 		notifications.Publish("subscription.sync_failed", notifications.Payload{
 			Title:   "订阅更新失败",
@@ -664,7 +676,7 @@ func LoadClashConfigFromURLWithReporter(ctx context.Context, id int, urlStr stri
 	default:
 	}
 
-	config, errYaml, providerErr := parseClashConfigData(ctx, client, urlStr, data, userAgent, requestHeaders)
+	config, _, providerErr := parseClashConfigData(ctx, client, urlStr, data, userAgent, requestHeaders)
 
 	if len(config.Proxies) == 0 {
 		parseErr := fmt.Errorf("解析失败 or 未找到节点")
@@ -674,7 +686,7 @@ func LoadClashConfigFromURLWithReporter(ctx context.Context, id int, urlStr stri
 			errorMessage = providerErr.Error()
 		}
 
-		utils.Error("URL %s，解析失败或未找到节点 (YAML error: %v, provider error: %v)", urlStr, errYaml, providerErr)
+		utils.Error("机场 ID %d 订阅配置解析失败或未找到节点", id)
 		// 发送解析失败通知
 		notifications.Publish("subscription.sync_failed", notifications.Payload{
 			Title:   "订阅更新失败",
@@ -733,11 +745,18 @@ func scheduleClashToNodeLinks(ctx context.Context, id int, proxys []protocol.Pro
 		NodeNamePreprocess: globalPreprocess,
 	}
 
+	var retention *airportNodeRetentionInput
+	var discard func(*protocol.Proxy)
+	if !incomplete && airport.NodeRetention.Enabled() {
+		retention = &airportNodeRetentionInput{}
+		discard = func(proxy *protocol.Proxy) { retention.discarded = append(retention.discarded, proxy) }
+	}
+
 	// 3. 先应用全局过滤规则
 	if globalWhitelist != "" || globalBlacklist != "" ||
 		globalProtocolWhitelist != "" || globalProtocolBlacklist != "" {
 		originalCount := len(proxys)
-		proxys = applyAirportNodeFilter(globalAirport, proxys)
+		proxys = applyAirportNodeFilter(globalAirport, proxys, discard)
 		if len(proxys) < originalCount {
 			utils.Info("🌐全局过滤后节点数量：%d（原始：%d，过滤掉：%d）",
 				len(proxys), originalCount, originalCount-len(proxys))
@@ -747,13 +766,13 @@ func scheduleClashToNodeLinks(ctx context.Context, id int, proxys []protocol.Pro
 	// 4. 再应用机场特定过滤规则
 	if airport != nil {
 		originalCount := len(proxys)
-		proxys = applyAirportNodeFilter(airport, proxys)
+		proxys = applyAirportNodeFilter(airport, proxys, discard)
 		if len(proxys) < originalCount {
 			utils.Info("📦机场【%s】过滤后节点数量：%d（原始：%d，过滤掉：%d）", subName, len(proxys), originalCount, originalCount-len(proxys))
 		}
 		// 应用高级去重规则
 		beforeDedup := len(proxys)
-		proxys = applyAirportDeduplication(airport, proxys)
+		proxys = applyAirportDeduplication(airportDeduplicationRules(airport), proxys, retention)
 		if len(proxys) < beforeDedup {
 			utils.Info("🔄机场【%s】去重后节点数量：%d（去重前：%d，去重掉：%d）", subName, len(proxys), beforeDedup, beforeDedup-len(proxys))
 		}
@@ -772,18 +791,22 @@ func scheduleClashToNodeLinks(ctx context.Context, id int, proxys []protocol.Pro
 		proxys = applyAirportNodeNamePrefix(airport, proxys)
 	}
 
-	result, err := syncAirportNodes(ctx, airport, subName, proxys, reporter, incomplete)
+	result, err := syncAirportNodes(ctx, airport, subName, proxys, reporter, incomplete, retention)
 	if err != nil {
 		return nil, err
 	}
 	summary := fmt.Sprintf("新增: %d, 更新: %d, 已存在或跳过: %d, 删除: %d", result.added, result.updated, result.skipped, result.deleted)
+	taskResult := map[string]any{
+		"added": result.added, "updated": result.updated, "skipped": result.skipped, "deleted": result.deleted,
+	}
 	if result.incomplete {
 		summary += "。本次获取或转换不完整，已保留未匹配的旧节点"
+	} else if airport.NodeRetention.Enabled() {
+		summary += fmt.Sprintf(", 保留历史: %d", result.retained)
+		taskResult["retained"] = result.retained
 	}
 	utils.Info("订阅【%s】节点同步完成，成功处理 %d 个节点，%s", subName, result.successCount, summary)
-	reporter.ReportComplete("订阅更新完成 ("+summary+")", map[string]any{
-		"added": result.added, "updated": result.updated, "skipped": result.skipped, "deleted": result.deleted,
-	})
+	reporter.ReportComplete("订阅更新完成 ("+summary+")", taskResult)
 
 	// 触发webhook的完成事件
 	duration := time.Since(startTime)
@@ -838,7 +861,7 @@ func formatDurationSub(d time.Duration) string {
 
 // applyAirportNodeFilter 应用机场节点过滤规则
 // 根据机场配置的白名单/黑名单规则过滤代理节点
-func applyAirportNodeFilter(airport *models.Airport, proxys []protocol.Proxy) []protocol.Proxy {
+func applyAirportNodeFilter(airport *models.Airport, proxys []protocol.Proxy, discard func(*protocol.Proxy)) []protocol.Proxy {
 	if airport == nil {
 		return proxys
 	}
@@ -877,31 +900,20 @@ func applyAirportNodeFilter(airport *models.Airport, proxys []protocol.Proxy) []
 
 	// 过滤节点
 	result := make([]protocol.Proxy, 0, len(proxys))
-	for _, proxy := range proxys {
+	for i := range proxys {
+		proxy := &proxys[i]
 		nodeName := strings.TrimSpace(proxy.Name)
-		nodeProto := proxyProtocolName(proxy)
-
-		// 1. 名称黑名单检查（优先级最高）
-		if hasNameBlacklist && utils.MatchesNodeNameFilter(nameBlacklist, nodeName) {
+		nodeProto := proxyProtocolName(*proxy)
+		if (hasNameBlacklist && utils.MatchesNodeNameFilter(nameBlacklist, nodeName)) ||
+			(hasNameWhitelist && !utils.MatchesNodeNameFilter(nameWhitelist, nodeName)) ||
+			protocolBlacklistMap[nodeProto] ||
+			(len(protocolWhitelistMap) > 0 && !protocolWhitelistMap[nodeProto]) {
+			if discard != nil {
+				discard(proxy)
+			}
 			continue
 		}
-
-		// 2. 名称白名单检查
-		if hasNameWhitelist && !utils.MatchesNodeNameFilter(nameWhitelist, nodeName) {
-			continue
-		}
-
-		// 3. 协议黑名单检查
-		if len(protocolBlacklistMap) > 0 && protocolBlacklistMap[nodeProto] {
-			continue
-		}
-
-		// 4. 协议白名单检查
-		if len(protocolWhitelistMap) > 0 && !protocolWhitelistMap[nodeProto] {
-			continue
-		}
-
-		result = append(result, proxy)
+		result = append(result, *proxy)
 	}
 
 	return result
@@ -934,61 +946,67 @@ func applyAirportNodeRename(airport *models.Airport, proxys []protocol.Proxy) []
 	return proxys
 }
 
-// applyAirportDeduplication 应用机场高级去重规则
-// 根据机场配置的去重规则对代理节点进行去重
-func applyAirportDeduplication(airport *models.Airport, proxys []protocol.Proxy) []protocol.Proxy {
+func airportDeduplicationRules(airport *models.Airport) map[string][]string {
 	if airport == nil || airport.DeduplicationRule == "" {
-		return proxys
+		return nil
 	}
 
 	// 解析去重配置
 	var config models.DeduplicationConfig
 	if err := json.Unmarshal([]byte(airport.DeduplicationRule), &config); err != nil {
 		utils.Warn("解析机场去重规则失败: %v", err)
-		return proxys
+		return nil
 	}
 
 	// 只有 protocol 模式才进行高级去重
-	if config.Mode != "protocol" || len(config.ProtocolRules) == 0 {
+	if config.Mode != "protocol" {
+		return nil
+	}
+	return config.ProtocolRules
+}
+
+// applyAirportDeduplication applies protocol fields before renaming. Retention
+// records the keys by output index so sync can reserve only the admitted ones.
+func applyAirportDeduplication(rules map[string][]string, proxys []protocol.Proxy, retention *airportNodeRetentionInput) []protocol.Proxy {
+	if len(rules) == 0 {
 		return proxys
+	}
+	if retention != nil {
+		retention.dedupRules = rules
+		retention.upstreamKeys = make([]airportUpstreamDedupKey, 0, len(proxys))
 	}
 
 	// 按协议字段去重
 	seen := make(map[string]bool)
 	var result []protocol.Proxy
 
-	for _, proxy := range proxys {
-		protoType := proxyProtocolName(proxy)
-		fields, exists := config.ProtocolRules[protoType]
-		if !exists || len(fields) == 0 {
-			// 该协议未配置去重规则，保留节点
-			result = append(result, proxy)
+	for i := range proxys {
+		proxy := &proxys[i]
+		protoType := proxyProtocolName(*proxy)
+		var key string
+		if fields := rules[protoType]; len(fields) > 0 {
+			key = airportLinkDeduplicationKey(GenerateProxyLink(*proxy), protoType, fields)
+		}
+		if key != "" && seen[key] {
+			if retention != nil {
+				retention.discarded = append(retention.discarded, proxy)
+			}
 			continue
 		}
-
-		// 生成去重Key（需传入协议类型用于解析）
-		key := generateProxyDeduplicationKey(proxy, protoType, fields)
-		if key == "" {
-			result = append(result, proxy)
-			continue
+		if key != "" {
+			seen[key] = true
 		}
-
-		// 加上协议类型前缀，避免不同协议间Key冲突
-		fullKey := protoType + ":" + key
-		if !seen[fullKey] {
-			seen[fullKey] = true
-			result = append(result, proxy)
+		result = append(result, *proxy)
+		if retention != nil {
+			retention.upstreamKeys = append(retention.upstreamKeys, airportUpstreamDedupKey{key: key, name: proxy.Name})
 		}
 	}
 
 	return result
 }
 
-// generateProxyDeduplicationKey 根据指定字段生成代理的去重Key
-// 需要先生成节点链接，再解析获取完整协议结构体，才能正确提取嵌套字段
-func generateProxyDeduplicationKey(proxy protocol.Proxy, protoType string, fields []string) string {
-	// 生成节点链接
-	link := GenerateProxyLink(proxy)
+// airportLinkDeduplicationKey 提取指定协议字段，并按协议区分去重键。
+func airportLinkDeduplicationKey(link string, protoType string, fields []string) string {
 	if link == "" {
 		return ""
 	}
@@ -1005,7 +1023,7 @@ func generateProxyDeduplicationKey(proxy protocol.Proxy, protoType string, field
 		value := protocol.GetProtocolFieldValue(protoObj, field)
 		parts = append(parts, field+":"+value)
 	}
-	return strings.Join(parts, "|")
+	return protoType + ":" + strings.Join(parts, "|")
 }
 
 const defaultImportedECHResolver = "https://dns.alidns.com/dns-query"
@@ -1021,7 +1039,6 @@ func equalOptionalBool(a, b *bool) bool {
 func GenerateProxyLink(proxy protocol.Proxy) string {
 	if strings.EqualFold(proxy.Type, "vless") {
 		vless := protocol.ConvertProxyToVless(proxy)
-		vless.Query.SupportX25519MLKEM768 = nil
 		if strings.TrimSpace(vless.Query.Ech) == "" {
 			enabled := true
 			if rawEnabled, ok := proxy.ECH_opts["enable"].(bool); ok {

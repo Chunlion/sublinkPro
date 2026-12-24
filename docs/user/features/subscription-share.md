@@ -1,6 +1,6 @@
-English | [简体中文](subscription-share.zh-CN.md)
+[简体中文](subscription-share.zh-CN.md) | English
 
-[Guide index](../README.md)
+[Guide index](../README.en.md)
 
 # Subscription Share Management
 
@@ -55,6 +55,8 @@ Case 3: Access tracking
 └── IP geolocation helps show user distribution
 ```
 
+The access logs dialog loads 20 records per page by default. Use the pagination controls to choose 10, 20, 50, or 100 records per page. Search and sorting apply to the full history of the selected subscription or share.
+
 ---
 
 ## Upgrade Notes
@@ -72,6 +74,8 @@ Case 3: Access tracking
 - When **Application Settings -> Sub-Store** is enabled and targets are selected, share links can also request the selected expanded targets: `loon`, `egern`, `stash`, `surfboard`, `shadowrocket`, `quanx`, `sing-box`, and `json`.
 - Expanded outputs use SublinkPro's mihomo/Clash YAML as the bridge format and call the external Sub-Store sidecar. The sidecar parser converts proxy nodes only; strategy groups, rules, DNS sections, and other full Clash configuration sections are not preserved in those expanded outputs.
 - If an expanded client is requested while the sidecar is not configured or the target is not selected in Application Settings, the request returns a clear error instead of silently falling back to V2ray.
+
+For configuration syntax and format compatibility, see the [official client references](../../development/protocol-development.md#official-references-by-client-target) and [upstream protocol references](../../development/protocol-development.md#upstream-references-by-protocol).
 
 ## Subscription Update Interval
 
@@ -241,7 +245,7 @@ Clash, Clash Verge, Clash Mi, Happ and v2RayTun were not installed or tested as 
 
 ## VLESS REALITY compatibility
 
-Clash / mihomo YAML imports preserve `reality-opts.support-x25519mlkem768` through stored VLESS URLs and rebuilt proxies used for subscription output, latency checks, and speed tests. The URL parameter is `support-x25519mlkem768=true` or `false` (`1` / `0` are also accepted on input). Explicit `false` stays distinct from an unspecified value; empty or invalid URL values are treated as unspecified. Plain TLS nodes do not acquire REALITY options from this parameter. In the node field editor, choose `true`, `false`, or the empty selection to restore the upstream default.
+Clash / mihomo YAML imports preserve `reality-opts.support-x25519mlkem768` through stored VLESS URLs and rebuilt proxies used for subscription output, latency checks, and speed tests. The URL parameter is `support-x25519mlkem768=true` or `false` (`1` / `0` are also accepted on input). Explicit `false` stays distinct from an unspecified value; empty or invalid URL values are treated as unspecified. Plain TLS nodes do not acquire REALITY options from this parameter. In the node field editor, choose `true`, `false`, or the empty selection to clear the source value. For final Mihomo-compatible YAML exports, an omitted value defaults to true; node-level Mihomo overrides and explicit false take precedence. Other target formats do not receive the injected default. This flag does not promise compatibility with every client or server version.
 
 VLESS and Trojan share links preserve REALITY `spx` (`spiderX`, crawler initial path) and `pqv` (`mldsa65Verify`, additional ML-DSA-65 certificate verification public key) through parsing, field editing and URL export. The editor exposes `Query.SpiderX` and `Query.Mldsa65Verify`; clearing a field removes its URL parameter. Values are URL-encoded, so crawler paths can include query parameters.
 

@@ -3,13 +3,9 @@ package models
 import (
 	"encoding/json"
 	"fmt"
-	"sublink/cache"
 	"sublink/database"
-	"sublink/utils"
-	"sync"
 	"time"
 
-	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
@@ -48,20 +44,21 @@ const (
 
 // Task 任务模型
 type Task struct {
-	ID          string      `gorm:"primaryKey;size:64" json:"id"`
-	Type        TaskType    `gorm:"size:32;index" json:"type"`
-	Name        string      `gorm:"size:128" json:"name"`
-	Status      TaskStatus  `gorm:"size:20;index" json:"status"`
-	Trigger     TaskTrigger `gorm:"size:20;index" json:"trigger"`
-	Progress    int         `json:"progress"`                    // 当前进度
-	Total       int         `json:"total"`                       // 总数
-	CurrentItem string      `gorm:"size:256" json:"currentItem"` // 当前处理项
-	Message     string      `gorm:"size:512" json:"message"`     // 状态消息
-	Result      string      `gorm:"type:text" json:"result"`     // JSON 格式的结果数据
-	StartedAt   *time.Time  `json:"startedAt"`
-	CompletedAt *time.Time  `json:"completedAt"`
-	CreatedAt   time.Time   `gorm:"autoCreateTime" json:"createdAt"`
-	UpdatedAt   time.Time   `gorm:"autoUpdateTime" json:"updatedAt"`
+	ID              string      `gorm:"primaryKey;size:64" json:"id"`
+	MCPCredentialID string      `gorm:"size:36" json:"-"`
+	Type            TaskType    `gorm:"size:32;index" json:"type"`
+	Name            string      `gorm:"size:128" json:"name"`
+	Status          TaskStatus  `gorm:"size:20;index" json:"status"`
+	Trigger         TaskTrigger `gorm:"size:20;index" json:"trigger"`
+	Progress        int         `json:"progress"`                    // 当前进度
+	Total           int         `json:"total"`                       // 总数
+	CurrentItem     string      `gorm:"size:256" json:"currentItem"` // 当前处理项
+	Message         string      `gorm:"size:512" json:"message"`     // 状态消息
+	Result          string      `gorm:"type:text" json:"result"`     // JSON 格式的结果数据
+	StartedAt       *time.Time  `json:"startedAt"`
+	CompletedAt     *time.Time  `json:"completedAt"`
+	CreatedAt       time.Time   `gorm:"autoCreateTime" json:"createdAt"`
+	UpdatedAt       time.Time   `gorm:"autoUpdateTime" json:"updatedAt"`
 }
 
 // TaskFilter 任务过滤条件
@@ -69,35 +66,6 @@ type TaskFilter struct {
 	Status  string // 状态过滤
 	Type    string // 类型过滤
 	Trigger string // 触发方式过滤
-}
-
-// taskCache 全量缓存数据库任务及运行期间写入的任务，随数据库删除同步移除。
-var taskCache *cache.MapCache[string, Task]
-
-// 串行化持久化与缓存修改，避免清理后并发更新将已删除任务重新写回缓存。
-var taskCacheMu sync.Mutex
-
-func init() {
-	taskCache = cache.NewMapCache(func(t Task) string { return t.ID })
-	taskCache.AddIndex("status", func(t Task) string { return string(t.Status) })
-	taskCache.AddIndex("type", func(t Task) string { return string(t.Type) })
-}
-
-// InitTaskCache 初始化任务缓存
-func InitTaskCache() error {
-	taskCacheMu.Lock()
-	defer taskCacheMu.Unlock()
-	utils.Info("开始加载任务到缓存")
-	var tasks []Task
-	if err := database.DB.Find(&tasks).Error; err != nil {
-		return err
-	}
-
-	taskCache.LoadAll(tasks)
-	utils.Info("任务缓存初始化完成，共加载 %d 个任务", taskCache.Count())
-
-	cache.Manager.Register("task", taskCache)
-	return nil
 }
 
 // GenerateTaskID 生成任务ID
@@ -108,85 +76,44 @@ func GenerateTaskID(taskType TaskType) string {
 	return fmt.Sprintf("%s_%d_%s", taskType, timestamp, random)
 }
 
-// Create 创建任务 (Write-Through)
+// Create 创建任务
 func (t *Task) Create() error {
-	taskCacheMu.Lock()
-	defer taskCacheMu.Unlock()
 	if t.ID == "" {
 		t.ID = GenerateTaskID(t.Type)
 	}
 	if t.Status == "" {
 		t.Status = TaskStatusPending
 	}
-	err := database.DB.Create(t).Error
-	if err != nil {
-		return err
-	}
-	taskCache.Set(t.ID, *t)
-	return nil
+	return database.DB.Create(t).Error
 }
 
-// Update 更新任务 (Write-Through)
+// Update 更新任务
 // 明确指定需要更新的字段以确保 Status 等字段能正确更新
 func (t *Task) Update() error {
-	taskCacheMu.Lock()
-	defer taskCacheMu.Unlock()
-	result := database.DB.Model(t).Select(
+	return database.DB.Model(t).Select(
 		"Status", "Progress", "Total", "CurrentItem", "Message", "Result", "CompletedAt", "UpdatedAt",
-	).Updates(t)
-	if result.Error != nil {
-		return result.Error
-	}
-	if result.RowsAffected == 0 {
-		return nil
-	}
-	taskCache.Set(t.ID, *t)
-	return nil
+	).Updates(t).Error
 }
 
 // SyncFinalStatus 同步任务最终状态到数据库
 // 仅在任务结束时调用（完成/失败/取消），一次性同步所有终态字段
 // 包括：Status, Progress, Total, CurrentItem, Message, Result, CompletedAt
 func (t *Task) SyncFinalStatus() error {
-	taskCacheMu.Lock()
-	defer taskCacheMu.Unlock()
-	result := database.DB.Model(t).Select(
-		"Status", "Progress", "Total", "CurrentItem", "Message", "Result", "CompletedAt", "UpdatedAt",
-	).Updates(t)
-	if result.Error != nil {
-		return result.Error
-	}
-	if result.RowsAffected == 0 {
-		return nil
-	}
-	taskCache.Set(t.ID, *t)
-	return nil
+	return t.Update()
 }
 
 // UpdateStatus 更新任务状态
 func (t *Task) UpdateStatus(status TaskStatus, message string) error {
-	taskCacheMu.Lock()
-	defer taskCacheMu.Unlock()
 	t.Status = status
 	t.Message = message
 	if status == TaskStatusCompleted || status == TaskStatusCancelled || status == TaskStatusError {
 		t.CompletedAt = new(time.Now())
 	}
-	result := database.DB.Model(t).Select("Status", "Message", "CompletedAt", "UpdatedAt").Updates(t)
-	if result.Error != nil {
-		return result.Error
-	}
-	if result.RowsAffected == 0 {
-		return nil
-	}
-	taskCache.Set(t.ID, *t)
-	return nil
+	return database.DB.Model(t).Select("Status", "Message", "CompletedAt", "UpdatedAt").Updates(t).Error
 }
 
 // SetResult 设置任务结果
 func (t *Task) SetResult(result any) error {
-	taskCacheMu.Lock()
-	defer taskCacheMu.Unlock()
 	resultJSON, err := json.Marshal(result)
 	if err != nil {
 		return err
@@ -197,13 +124,12 @@ func (t *Task) SetResult(result any) error {
 
 // GetByID 根据ID获取任务
 func (t *Task) GetByID(id string) error {
-	taskCacheMu.Lock()
-	defer taskCacheMu.Unlock()
-	if cached, ok := taskCache.Get(id); ok {
-		*t = cached
-		return nil
+	var stored Task
+	if err := database.DB.Where("id = ?", id).First(&stored).Error; err != nil {
+		return err
 	}
-	return database.DB.Where("id = ?", id).First(t).Error
+	*t = stored
+	return nil
 }
 
 // ListTasks 获取任务列表
@@ -231,7 +157,7 @@ func ListTasks(filter TaskFilter, page, pageSize int) ([]Task, int64, error) {
 
 	// 分页查询，按创建时间倒序
 	offset := (page - 1) * pageSize
-	if err := query.Order("created_at DESC").Offset(offset).Limit(pageSize).Find(&tasks).Error; err != nil {
+	if err := query.Order("created_at DESC, id DESC").Offset(offset).Limit(pageSize).Find(&tasks).Error; err != nil {
 		return nil, 0, err
 	}
 
@@ -240,53 +166,23 @@ func ListTasks(filter TaskFilter, page, pageSize int) ([]Task, int64, error) {
 
 // GetRunningTasks 获取运行中的任务
 func GetRunningTasks() ([]Task, error) {
-	tasks := taskCache.GetByIndex("status", string(TaskStatusRunning))
-	if len(tasks) > 0 {
-		return tasks, nil
-	}
-	// 缓存中没有，从数据库查询
-	var dbTasks []Task
-	if err := database.DB.Where("status = ?", TaskStatusRunning).Find(&dbTasks).Error; err != nil {
-		return nil, err
-	}
-	return dbTasks, nil
+	var tasks []Task
+	err := database.DB.Where("status = ?", TaskStatusRunning).Find(&tasks).Error
+	return tasks, err
 }
 
 // GetPendingTasks 获取等待中的任务
 func GetPendingTasks() ([]Task, error) {
-	tasks := taskCache.GetByIndex("status", string(TaskStatusPending))
-	if len(tasks) > 0 {
-		return tasks, nil
-	}
-	var dbTasks []Task
-	if err := database.DB.Where("status = ?", TaskStatusPending).Find(&dbTasks).Error; err != nil {
-		return nil, err
-	}
-	return dbTasks, nil
+	var tasks []Task
+	err := database.DB.Where("status = ?", TaskStatusPending).Find(&tasks).Error
+	return tasks, err
 }
 
 // CleanupOldTasks 清理旧任务
 func CleanupOldTasks(before time.Time) (int64, error) {
-	taskCacheMu.Lock()
-	defer taskCacheMu.Unlock()
-	var ids []string
-	var affected int64
-	err := database.DB.Transaction(func(tx *gorm.DB) error {
-		query := tx.Model(&Task{}).Where("created_at < ? AND status IN ?", before, []TaskStatus{TaskStatusCompleted, TaskStatusCancelled, TaskStatusError})
-		if err := query.Pluck("id", &ids).Error; err != nil {
-			return err
-		}
-		result := query.Delete(&Task{})
-		affected = result.RowsAffected
-		return result.Error
-	})
-	if err != nil {
-		return 0, err
-	}
-	for _, id := range ids {
-		taskCache.Delete(id)
-	}
-	return affected, nil
+	result := database.DB.Where("created_at < ? AND status IN ?", before,
+		[]TaskStatus{TaskStatusCompleted, TaskStatusCancelled, TaskStatusError}).Delete(&Task{})
+	return result.RowsAffected, result.Error
 }
 
 // GetTaskStats 获取任务统计

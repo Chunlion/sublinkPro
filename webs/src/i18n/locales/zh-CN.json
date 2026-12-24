@@ -1,4 +1,116 @@
 {
+  "mcp": {
+    "title": "MCP 接入",
+    "restKeys": "REST API 密钥",
+    "enabled": "启用 MCP",
+    "publicOrigin": "MCP 接入地址",
+    "originHelp": "本机或内网私有 IP 可用 HTTP，公网和 OAuth 使用 HTTPS。只填协议、主机和可选端口。修改地址会撤销现有 OAuth 授权。",
+    "connection": "客户端配置",
+    "copyCodex": "复制 Codex 配置",
+    "copyClaude": "复制 Claude Code 配置",
+    "copyGeneric": "通用配置",
+    "configHelp": "Codex 和 Claude Code 使用环境变量 SUBLINK_MCP_TOKEN。使用通用配置时，将 YOUR_MCP_KEY 换成 MCP 密钥。ChatGPT 使用预注册的 OAuth 客户端。",
+    "configHelpLocal": "当前使用内网 HTTP。Codex 和 Claude Code 使用 SUBLINK_MCP_TOKEN，通用配置请替换 YOUR_MCP_KEY。使用 OAuth 时请配置 HTTPS 接入地址。",
+    "name": "名称",
+    "redirectUri": "精确 HTTPS 回调地址",
+    "redirectUriHelp": "填写 OAuth 客户端提供的完整地址。授权后的回调由浏览器访问，网络代理请在浏览器或系统中配置。",
+    "expiresAt": "到期时间",
+    "permanent": "永久有效",
+    "expirationHelp": "留空时将在 90 天后到期。",
+    "clientId": "客户端 ID",
+    "clientSecret": "OAuth 客户端密钥",
+    "keyValue": "MCP 密钥",
+    "showOnce": "请立即复制密钥，关闭后无法再次查看。",
+    "empty": "暂无记录。",
+    "inactive": "已失效",
+    "revoke": "撤销",
+    "confirmRevoke": "撤销此凭证或授权？使用它的客户端将无法继续访问。",
+    "confirmDelete": "永久删除「{{name}}」？",
+    "confirmDeleteClient": "永久删除「{{name}}」及其 OAuth 授权记录？",
+    "create": "创建",
+    "copy": "复制",
+    "retry": "重试",
+    "keys": {
+      "title": "MCP 密钥",
+      "create": "创建 MCP 密钥"
+    },
+    "clients": {
+      "title": "OAuth 客户端",
+      "create": "注册 OAuth 客户端"
+    },
+    "grants": {
+      "title": "OAuth 授权"
+    },
+    "modules": {
+      "sharing": "订阅分享",
+      "sensitive_export": "敏感数据导出",
+      "hosts": "Host 管理",
+      "country_rules": "国家规则",
+      "geoip": "GeoIP 数据库",
+      "node_checks": "检测中心",
+      "tags": "标签管理",
+      "scripts": "脚本管理",
+      "proxy_gateway": "代理网关",
+      "cloudflared": "Cloudflare Tunnel",
+      "telegram": "Telegram 机器人",
+      "webhooks": "Webhook 管理",
+      "ai_assistant": "AI 助手",
+      "substore": "Sub-Store",
+      "backups": "系统备份",
+      "recovery": "数据恢复",
+      "backup_transfer": "远程备份传输",
+      "templates": "模板管理",
+      "airports": "机场",
+      "tasks": "任务中心",
+      "rule_providers": "规则集",
+      "dashboard": "仪表盘",
+      "nodes": "节点",
+      "subscriptions": "订阅",
+      "profile": "个人资料",
+      "settings": "系统设置"
+    },
+    "rateLimits": {
+      "title": "MCP 限流",
+      "help": "按密钥或 OAuth 授权分别计数。每秒速率控制持续请求量，突发额度允许短时间连续请求。保存后立即生效。",
+      "transport": "全部 MCP 请求",
+      "tools": "工具调用",
+      "perSecond": "每秒速率",
+      "burst": "突发额度"
+    },
+    "presets": {
+      "label": "权限预设",
+      "read": "常规模块只读",
+      "write": "常规模块读写",
+      "custom": "自定义权限",
+      "help": "敏感导出、远程备份传输和数据恢复需在权限明细中单独授权。",
+      "showDetails": "查看或调整权限",
+      "hideDetails": "收起权限明细"
+    },
+    "permissions": {
+      "none": "无权限",
+      "read": "只读",
+      "write": "读写"
+    },
+    "errors": {
+      "origin": "请填写类似 http://localhost:3000 或 https://sublink.example.com 的地址，只包含协议、主机和可选端口。",
+      "httpsRequired": "HTTP 仅支持 localhost、回环地址或内网私有 IP。请改用 HTTPS，或填写局域网设备的私有 IP。",
+      "rateLimits": "限流参数必须为正整数。全部请求每秒最多 120、突发最多 480，工具调用每秒最多 60、突发最多 240。",
+      "recordActive": "请先撤销此记录，再进行删除。",
+      "recordMissing": "此记录已不存在。",
+      "invalidSettings": "请检查 MCP 设置。",
+      "invalidKey": "请填写名称、选择权限并检查有效期设置。",
+      "invalidClient": "请填写名称、精确 HTTPS 回调地址及权限。",
+      "invalidConsent": "授权请求不可用，请重新发起连接。",
+      "invalidPermissions": "请选择客户端权限范围内的权限。",
+      "unavailable": "MCP 暂不可用。"
+    },
+    "consent": {
+      "title": "授权 MCP 接入",
+      "request": "{{name}} 请求访问 SublinkPro。请选择允许访问的模块。",
+      "deny": "拒绝",
+      "allow": "授权"
+    }
+  },
   "auth": {
     "page": {
       "welcome": "欢迎回来",
@@ -99,11 +211,12 @@
     "en-USDesc": "Switch to English interface"
   },
   "navigation": {
+    "menu": "导航菜单",
     "groups": {
       "dashboard": "仪表盘",
       "subscription": "订阅管理",
       "script": "脚本管理",
-      "accessKey": "API 密钥",
+      "accessKey": "外部接入",
       "system": "系统设置",
       "changelog": "更新日志"
     },
@@ -117,7 +230,7 @@
       "templates": "模板管理",
       "tags": "标签管理",
       "scripts": "脚本列表",
-      "accessKeys": "API 密钥",
+      "accessKeys": "外部接入",
       "tasks": "任务管理",
       "hosts": "Host 管理",
       "countryRules": "国家规则",
@@ -202,6 +315,8 @@
     },
     "page": {
       "actions": {
+        "cardView": "卡片视图",
+        "listView": "列表视图",
         "addAirport": "添加机场",
         "pullAllTooltip": "拉取所有已启用机场的订阅",
         "pullAll": "批量拉取订阅",
@@ -341,6 +456,8 @@
         "title": "自定义请求头",
         "description": "可按行添加额外请求头，空白行不会提交，User-Agent 请使用上方专用字段",
         "add": "添加请求头",
+        "enableHwid": "一键启用 X-HWID",
+        "hwidDescription": "为此机场生成固定设备标识，也可填入上游授权的标识。首次绑定可能占用一个设备名额。",
         "key": "Header Key",
         "value": "Header Value",
         "keyPlaceholder": "例如：X-Custom-Token",
@@ -350,7 +467,8 @@
         "empty": "当前未设置额外请求头，可按需添加。",
         "errors": {
           "missingKey": "请输入请求头键名",
-          "userAgentDedicated": "User-Agent 请使用上方专用字段设置"
+          "userAgentDedicated": "User-Agent 请使用上方专用字段设置",
+          "duplicateHwid": "检测到多条 X-HWID 请求头，请只保留一条。"
         }
       },
       "proxyDownload": {
@@ -367,6 +485,8 @@
         "skipTls": "忽略证书验证",
         "skipTlsDescription": "跳过 TLS 证书检查",
         "skipTlsAlert": "会降低安全性，仅在信任订阅源且证书有问题时启用",
+        "testDialer": "默认测速前置",
+        "testDialerHelp": "用于继承该设置的机场节点。订阅仍按各自的链式规则和节点默认前置输出。",
         "updateAfterDetect": "更新后检测",
         "updateAfterDetectDescription": "订阅更新完成后，立即按所选策略执行该机场节点检测",
         "detectProfile": "检测策略",
@@ -382,6 +502,32 @@
         "backfill": "回填现存节点国家",
         "backfillDescription": "拉取时也为该机场已存在的节点解析并填充国家代码",
         "alert": "国家信息从节点名称中的国家关键词或 Emoji 旗帜解析而来，根据系统配置的国家规则进行匹配"
+      },
+      "retention": {
+        "title": "历史节点保留",
+        "description": "完整更新时，按已保存的检测结果保留本次上游已不再提供的节点。两项都不参与时关闭。",
+        "delay": "延迟检测",
+        "speed": "下载测速",
+        "off": "不参与",
+        "passed": "上次检测通过",
+        "below": "上次延迟低于阈值",
+        "above": "上次下载速度高于阈值",
+        "maxDelay": "延迟阈值（ms）",
+        "minSpeed": "速度阈值（MB/s）",
+        "match": "条件组合",
+        "any": "满足任一",
+        "all": "全部满足",
+        "age": "检测结果有效期",
+        "limited": "仅最近结果",
+        "unlimited": "不限",
+        "hours": "有效期（小时）",
+        "recheckHelp": "如需复测历史节点，可使用定时节点检测，或在「更新后检测」中检测整个机场。",
+        "errors": {
+          "delay": "延迟阈值必须为有效的正整数",
+          "speed": "下载速度阈值必须大于 0",
+          "age": "请填写有效的正整数小时数，或选择不限",
+          "condition": "请选择有效的历史节点保留条件"
+        }
       },
       "nodeProcessing": {
         "alert": "以下规则在拉取订阅时立即生效，过滤的节点不会存储到数据库",
@@ -811,7 +957,7 @@
         "idHelper": "1-32 位小写字母、数字、下划线或连字符；创建后不可修改。",
         "name": "显示名称",
         "enabled": "启用此策略",
-        "sticky": "按 Profile.Account 保持出口",
+        "stickyModeProfileAccount": "账号 / 客户端 IP",
         "stickyHelper": "用户名包含账号时按账号粘性；只有 Profile 时按客户端 IP 粘性。",
         "authenticationRequired": "当前网关未启用用户名/密码认证，因此客户端只能使用 default 配置。启用认证后才能通过用户名选择其他路由配置。",
         "summary": "{{selection}} · {{candidates}} 个候选节点 · 最多 {{attempts}} 次尝试 · {{filters}} 个筛选值",
@@ -884,11 +1030,13 @@
         "maxConnectionDurationSeconds": "最大连接时长（秒）",
         "maxConnectionDurationSecondsHelper": "设置为 0 表示不限制。",
         "stickySessionEnabled": "启用粘性会话",
-        "stickySessionEnabledHelper": "在 TTL 内让同一客户端优先复用上次成功的出站节点；节点异常、冷却或移出候选池时会自动重新选择。",
+        "stickySessionEnabledHelper": "在有效期内，同一个粘性键优先复用上次成功的出站节点。节点异常、进入冷却或移出候选池时会重新选择。",
         "stickySessionSpecificHelper": "严格指定节点模式已经固定出站节点，不需要粘性会话。",
         "stickySessionMode": "粘性键",
         "stickySessionModeClientIp": "客户端 IP",
         "stickySessionModeUsername": "代理用户名",
+        "stickySessionModeTargetHost": "目标域名 / IP",
+        "stickySessionTargetHostHelper": "同一入口和策略下，访问相同目标域名或 IP 的请求共享节点绑定，端口和路径不参与匹配。",
         "stickySessionTtlSeconds": "粘性有效期（秒）",
         "stickySessionTtlSecondsHelper": "范围 60-604800 秒；每次连接成功会刷新有效期。",
         "stickySessionUsernameHelper": "独立账号按账号保持粘性；旧版 Profile.Account 用户名继续沿用原有粘性规则。",
@@ -1330,18 +1478,18 @@
       }
     },
     "databaseMigration": {
-      "title": "SQLite 数据迁移",
-      "subheader": "上传旧实例的 backup.zip 或 SQLite 数据库文件，导入到当前实例",
+      "title": "数据库迁移",
+      "subheader": "将系统备份 ZIP 或 SQLite 数据库文件导入当前实例",
       "alerts": {
-        "overwrite": "本操作会覆盖当前实例的业务数据。建议只在新部署的 MySQL / PostgreSQL 实例首次迁移时使用，并先自行备份当前实例。",
-        "recommendBackup": "推荐上传旧 SQLite 实例导出的 <strong>backup.zip</strong>。直接上传 <strong>.db</strong> 只会迁移数据库记录，不会恢复模板目录。",
-        "exportGuide": "旧实例导出备份方式：登录旧实例后台后，点击右上角头像菜单中的 <strong>系统备份</strong>，即可下载 <strong>backup.zip</strong> 文件。该压缩包会包含 <strong>db</strong> 和 <strong>template</strong> 目录，适合作为迁移源文件。"
+        "overwrite": "导入会覆盖当前实例的业务数据。建议迁移到新部署的空库，操作前请先备份当前实例。",
+        "recommendBackup": "推荐上传 SQLite、MySQL 或 PostgreSQL 实例导出的<strong>系统备份 ZIP</strong>。直接上传 <strong>.db</strong> 只会迁移数据库记录，不会恢复模板目录。",
+        "exportGuide": "旧实例导出备份方式：登录旧实例后台后，点击右上角头像菜单中的 <strong>系统备份</strong>，然后在本地备份区域选择 <strong>即时生成并下载系统备份</strong>。该压缩包会包含 <strong>db</strong> 和 <strong>template</strong> 目录，适合作为迁移源文件。"
       },
       "warnings": {
         "title": "最近一次迁移包含 {{count}} 条警告",
         "helper": "这些警告也可在任务中心的“数据库迁移”任务详情中查看。"
       },
-      "fileSupport": "支持 `backup.zip`、`.db`、`.sqlite`、`.sqlite3`",
+      "fileSupport": "支持 `.zip`、`.db`、`.sqlite`、`.sqlite3`",
       "options": {
         "accessKeys": "迁移 AccessKey",
         "accessKeysHelper": "如果旧 API Key 迁移后无法使用，请确认当前实例的 API 加密密钥与旧实例一致，或在迁移后重新生成。",
@@ -1359,7 +1507,7 @@
         "completedWithWarnings": "迁移完成，但有 {{count}} 条警告。请重启项目实例后重新登录并检查数据",
         "completed": "迁移完成，请重启项目实例后重新登录并检查数据",
         "taskFailed": "迁移任务失败，请到任务中心查看详情",
-        "fileRequired": "请先选择 backup.zip 或 SQLite 数据库文件",
+        "fileRequired": "请先选择系统备份 ZIP 或 SQLite 数据库文件",
         "confirmRequired": "请先确认本次导入会覆盖当前实例数据",
         "started": "迁移任务已启动，可在右下角进度面板或任务中心查看进度",
         "startFailed": "启动迁移任务失败"
@@ -1546,7 +1694,7 @@
         "title": "系统备份 · 本地",
         "subheader": "即时下载系统备份，或在服务器备份目录保留历史备份（默认与 db 同级的 backups/）。",
         "sensitive": "备份包含敏感数据，请妥善保管下载的文件。",
-        "scheduleHelper": "按 Cron 表达式自动生成系统备份并保存在服务器本地，仅支持 SQLite。",
+        "scheduleHelper": "按 Cron 表达式自动生成系统备份并保存在服务器本地。",
         "taskHistory": "新建备份（含即时下载）与定时备份的执行记录可在任务管理查看。",
         "create": "立即备份到服务器",
         "creating": "正在创建备份…",
@@ -1637,7 +1785,7 @@
         },
         "form": {
           "allowInsecureHttp": "允许不安全的 HTTP S3 连接",
-          "scheduleHelper": "按 Cron 表达式自动生成并上传系统备份，仅支持 SQLite。"
+          "scheduleHelper": "按 Cron 表达式自动生成并上传系统备份。"
         },
         "actions": {
           "upload": "立即备份到 S3"
@@ -1671,8 +1819,7 @@
         "listed": "备份列表已加载",
         "downloadFailed": "下载备份失败: {{message}}",
         "restoreFailed": "启动恢复失败: {{message}}",
-        "restoreStarted": "恢复任务已启动",
-        "sqliteOnly": "系统备份当前仅支持 SQLite 数据库"
+        "restoreStarted": "恢复任务已启动"
       },
       "title": "系统备份与 WebDAV",
       "subheader": "将系统备份上传到 WebDAV，并从远程备份恢复当前实例。",
@@ -1702,7 +1849,7 @@
         "allowInsecureHttp": "允许不安全的 HTTP WebDAV",
         "allowPrivateNetwork": "允许访问私有网络或本机地址",
         "scheduleEnabled": "启用定时备份",
-        "scheduleHelper": "按 Cron 表达式自动生成系统备份并上传到 WebDAV。当前仅 SQLite 部署支持定时备份。",
+        "scheduleHelper": "按 Cron 表达式自动生成系统备份并上传到 WebDAV。",
         "cronExpr": "备份计划"
       },
       "actions": {
@@ -1757,7 +1904,6 @@
         "testSucceeded": "WebDAV 连接测试成功",
         "testFailed": "WebDAV 连接测试失败: {{message}}",
         "archiveFailed": "创建系统备份失败: {{message}}",
-        "sqliteOnly": "WebDAV 系统备份当前仅支持 SQLite 数据库",
         "uploadSucceeded": "备份 {{name}} 已上传到 WebDAV",
         "uploadFailed": "上传 WebDAV 备份失败: {{message}}",
         "listed": "WebDAV 备份列表已加载",
@@ -2057,6 +2203,30 @@
     }
   },
   "nodes": {
+    "dialer": {
+      "source": "前置代理来源",
+      "inherit": "继承机场默认",
+      "specified": "指定前置",
+      "off": "不使用节点前置",
+      "usage": "前置代理用途",
+      "keep": "保持原用途",
+      "shared": "测速，并作为订阅默认前置",
+      "testOnly": "仅用于本系统检测",
+      "invalid": "前置代理配置无效。",
+      "self": "节点不能将自己设为前置。",
+      "targetUnavailable": "所选前置节点已失效，请重新选择。",
+      "nodeOnly": "请选择一个已保存的前置节点。",
+      "nodeOrGroup": "选择要用于测速的节点，或输入订阅策略组名称。链式规则优先于订阅默认值。",
+      "direct": "直连被测节点",
+      "selectedPath": "{{name}}（节点指定）",
+      "inheritedPath": "{{name}}（机场默认）",
+      "unavailable": "节点 #{{id}} 已失效，请重新选择",
+      "testResult": "系统检测 · {{path}}",
+      "checkFailed": "节点 {{node}} 使用前置 {{dialer}} 检测失败",
+      "failureCount": "{{count}} 个节点经前置检测失败",
+      "exportResult": "订阅默认前置 · {{path}}（链式规则优先）",
+      "loading": "正在读取前置节点…"
+    },
     "common": {
       "unknownNode": "未知节点"
     },
@@ -2137,7 +2307,8 @@
       "editTitle": "编辑节点",
       "fields": {
         "link": "节点链接",
-        "linkPlaceholder": "支持输入：各类代理链接（vmess://、vless://、wireguard:// 等）、WireGuard 标准配置文件（包含 [Interface] 和 [Peer]）、Clash YAML 配置（包含 proxies 字段）、Base64 订阅链接。多行使用回车分隔",
+        "linkAddHelp": "可粘贴节点分享链接（如 vmess://、vless://、wireguard://，每行一条）。也可粘贴 WireGuard .conf 文件内容（含 [Interface] 和 [Peer]）或 Clash / Mihomo YAML 文件内容（含 proxies:）。Base64 订阅网址请在「机场管理」导入。Base64 文本请先解码，再逐行粘贴节点链接。",
+        "linkEditHelp": "可粘贴节点分享链接，或粘贴 WireGuard .conf 文件内容（含 [Interface] 和 [Peer]）。",
         "remarkName": "备注名称",
         "remarkNameHelper": "自定义备注会保存在 Name 字段，不会被机场更新覆盖。",
         "nameMode": "实际使用名称",
@@ -2294,7 +2465,10 @@
         "updatedAt": "更新时间"
       },
       "values": {
-        "manualAdd": "手动添加"
+        "manualAdd": "手动添加",
+        "unnamedDialer": "未命名前置节点（#{{id}}）",
+        "dialerUnavailable": "前置节点已失效（#{{id}}）",
+        "dialerLookupFailed": "暂时无法读取前置节点（#{{id}}）"
       },
       "rawProtocolInfo": "原始协议信息",
       "viewIpDetails": "点击查看 IP 详细信息",
@@ -2324,7 +2498,7 @@
       },
       "selectPlaceholder": "请选择",
       "mlkem": {
-        "preserve": "保持原值",
+        "preserve": "默认启用 / 保留显式源值",
         "enable": "启用",
         "disable": "禁用"
       },
@@ -2632,7 +2806,7 @@
         "fieldLabel": "前置代理节点",
         "placeholder": "选择或输入代理节点名称/策略组名称，留空则清空前置代理",
         "helper": "提示：前置代理节点用于链式代理，流量将先经过此节点再转发。留空将清除前置代理设置。",
-        "warning": "前置代理仅 Clash-Meta 内核可用",
+        "warning": "保持原用途时，已设为仅系统检测的节点继续保持仅系统检测。",
         "confirm": "确认修改"
       }
     },
@@ -2970,6 +3144,11 @@
     },
     "accessLogs": {
       "title": "访问记录",
+      "invalidSubscription": "无效的订阅 ID",
+      "invalidQuery": "访问日志查询参数无效",
+      "loading": "正在加载访问日志",
+      "loadFailed": "获取访问日志失败",
+      "retry": "重试",
       "ip": "IP 地址",
       "region": "来源地区",
       "visits": "访问次数",
@@ -3021,6 +3200,7 @@
       "emptyRules": "暂无链式代理规则",
       "emptyRulesDescription": "链式代理可以为节点配置入口代理，实现流量中转",
       "addRule": "添加规则",
+      "previewExportDialers": "预览导出前置",
       "previewFullChain": "预览整体链路",
       "backToList": "返回列表",
       "saveRule": "保存规则",
@@ -3139,6 +3319,11 @@
         "table": {
           "node": "节点",
           "matchedRule": "匹配规则",
+          "exportDialer": "导出前置",
+          "exportSource": {
+            "rule": "链式代理规则",
+            "node": "节点默认"
+          },
           "entryProxy": "入口代理"
         }
       }
@@ -4044,7 +4229,8 @@
   },
   "footer": {
     "feedback": "问题反馈",
-    "license": "开源协议"
+    "license": "开源协议",
+    "telegramCommunity": "Telegram 交流群"
   },
   "notifications": {
     "title": "通知",
@@ -4079,14 +4265,6 @@
       "geoip": "GeoIP 设置",
       "clearIpCache": "清空 IP 缓存",
       "logout": "退出登录"
-    },
-    "backup": {
-      "title": "系统备份",
-      "confirm": "确定要生成并下载系统备份吗？",
-      "generating": "正在生成备份...",
-      "downloadStarted": "备份已开始下载",
-      "invalidFile": "备份文件无效",
-      "requestFailed": "备份请求失败"
     },
     "ipCache": {
       "currentCount": "当前缓存条目：{{count}}",
@@ -4222,6 +4400,7 @@
     "viewMigrationWarnings": "查看 {{count}} 条迁移警告",
     "migrationWarningSummary": "{{count}} 条迁移警告",
     "unlockSummary": "解锁检测命中 {{matched}}/{{total}}",
+    "subscriptionRetentionSummary": "新增 {{added}} · 更新 {{updated}} · 已存在或跳过 {{skipped}} · 删除 {{deleted}} · 保留历史 {{retained}}",
     "fields": {
       "name": "名称",
       "type": "类型",
@@ -4360,6 +4539,7 @@
   },
   "components": {
     "pagination": {
+      "pageNumber": "页码",
       "empty": "0 条",
       "rowsPerPage": "每页行数",
       "first": "第一页",

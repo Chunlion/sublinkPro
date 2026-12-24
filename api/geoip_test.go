@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sublink/models"
+	"sublink/services"
 	"testing"
 	"time"
 )
@@ -48,10 +49,10 @@ func TestManualGeoIPDownloadCanBeStopped(t *testing.T) {
 	}
 	deadline := time.After(3 * time.Second)
 	for {
-		downloading, _, errMsg, _ := GetGeoIPDownloadStatus()
-		if !downloading {
-			if !strings.Contains(errMsg, "下载已被用户停止") {
-				t.Fatalf("download error = %q, want stopped", errMsg)
+		_, status := services.ReadGeoIPStatus()
+		if !status.Downloading {
+			if !strings.Contains(status.Error, "下载已被用户停止") {
+				t.Fatalf("download error = %q, want stopped", status.Error)
 			}
 			return
 		}

@@ -118,34 +118,25 @@ func SubGet(c *gin.Context) {
 		}
 	}
 
-	// 如果提供了分页参数，返回分页响应
+	subs, total, err := Sub.ListPaginated(page, pageSize)
+	if err == nil && c.Query("includeLogs") != "false" && !models.IsDemoMode() {
+		err = models.LoadSubscriptionAccessLogs(c.Request.Context(), subs)
+	}
+	if err != nil {
+		utils.FailWithMsg(c, "获取订阅列表失败")
+		return
+	}
 	if page > 0 && pageSize > 0 {
-		subs, total, err := Sub.ListPaginated(page, pageSize)
-		if err != nil {
-			utils.FailWithMsg(c, "获取订阅列表失败")
-			return
-		}
-		totalPages := 0
-		if pageSize > 0 {
-			totalPages = int((total + int64(pageSize) - 1) / int64(pageSize))
-		}
 		utils.OkDetailed(c, "获取成功", gin.H{
 			"items":      subs,
 			"total":      total,
 			"page":       page,
 			"pageSize":   pageSize,
-			"totalPages": totalPages,
+			"totalPages": (total + int64(pageSize) - 1) / int64(pageSize),
 		})
 		return
 	}
-
-	// 不带分页参数，返回全部（向后兼容）
-	Subs, err := Sub.List()
-	if err != nil {
-		utils.FailWithMsg(c, "node list error")
-		return
-	}
-	utils.OkDetailed(c, "node get", Subs)
+	utils.OkDetailed(c, "node get", subs)
 }
 
 func validateSubscriptionNodeNameRule(c *gin.Context, rule string) bool {
@@ -301,68 +292,13 @@ func SubAdd(c *gin.Context) {
 	sub.UnlockRuleMode = unlockRuleMode
 	sub.CreateDate = time.Now().Format("2006-01-02 15:04:05")
 
-	err := sub.Add()
-	if err != nil {
-		utils.FailWithMsg(c, "添加失败")
+	selection, ok := subscriptionSelection(c, sub.Nodes, groups, airports, scripts)
+	if !ok {
 		return
 	}
-
-	// 添加节点关系
-	if len(sub.Nodes) > 0 {
-		err = sub.AddNode()
-		if err != nil {
-			utils.FailWithMsg(c, err.Error())
-			return
-		}
-	}
-
-	// 添加分组关系
-	if groups != "" {
-		err = sub.AddGroups(strings.Split(groups, ","))
-		if err != nil {
-			utils.FailWithMsg(c, err.Error())
-			return
-		}
-	}
-
-	airportIDs, err := parseCommaSeparatedIntIDs(airports)
-	if err != nil {
-		utils.FailWithMsg(c, "机场ID格式有误")
+	if err := sub.SaveSubscription(c.Request.Context(), selection); err != nil {
+		utils.FailWithMsg(c, "添加失败: "+err.Error())
 		return
-	}
-	if airports != "" && len(airportIDs) == 0 {
-		utils.FailWithMsg(c, "机场ID不能为空")
-		return
-	}
-	if len(airportIDs) > 0 {
-		err = sub.AddAirports(airportIDs)
-		if err != nil {
-			utils.FailWithMsg(c, err.Error())
-			return
-		}
-	}
-
-	// 添加脚本关系
-	if scripts != "" {
-		scriptIDs := make([]int, 0)
-		for _, s := range strings.Split(scripts, ",") {
-			id, err := strconv.Atoi(s)
-			if err == nil {
-				scriptIDs = append(scriptIDs, id)
-			}
-		}
-		if len(scriptIDs) > 0 {
-			err = sub.AddScripts(scriptIDs)
-			if err != nil {
-				utils.FailWithMsg(c, err.Error())
-				return
-			}
-		}
-	}
-
-	// 为新订阅创建默认分享链接
-	if err := models.CreateDefaultShareForSubscription(sub.ID); err != nil {
-		utils.Warn("创建默认分享链接失败: %v", err)
 	}
 
 	utils.OkWithMsg(c, "添加成功")
@@ -516,64 +452,41 @@ func SubUpdate(c *gin.Context) {
 	sub.UnlockKeyword = unlockKeyword
 	sub.UnlockRules = unlockRules
 	sub.UnlockRuleMode = unlockRuleMode
-	err = sub.Update()
-	if err != nil {
-		utils.FailWithMsg(c, "更新失败")
+	selection, ok := subscriptionSelection(c, sub.Nodes, groups, airports, scripts)
+	if !ok {
 		return
 	}
-
-	// 更新节点关系
-	err = sub.UpdateNodes()
-	if err != nil {
-		utils.FailWithMsg(c, err.Error())
-		return
-	}
-
-	// 更新分组关系
-	if groups != "" {
-		err = sub.UpdateGroups(strings.Split(groups, ","))
-	} else {
-		err = sub.UpdateGroups([]string{})
-	}
-	if err != nil {
-		utils.FailWithMsg(c, err.Error())
-		return
-	}
-
-	airportIDs, err := parseCommaSeparatedIntIDs(airports)
-	if err != nil {
-		utils.FailWithMsg(c, "机场ID格式有误")
-		return
-	}
-	if airports != "" && len(airportIDs) == 0 {
-		utils.FailWithMsg(c, "机场ID不能为空")
-		return
-	}
-	err = sub.UpdateAirports(airportIDs)
-	if err != nil {
-		utils.FailWithMsg(c, err.Error())
-		return
-	}
-
-	// 更新脚本关系
-	if scripts != "" {
-		scriptIDs := make([]int, 0)
-		for _, s := range strings.Split(scripts, ",") {
-			id, err := strconv.Atoi(s)
-			if err == nil {
-				scriptIDs = append(scriptIDs, id)
-			}
-		}
-		err = sub.UpdateScripts(scriptIDs)
-	} else {
-		err = sub.UpdateScripts([]int{})
-	}
-	if err != nil {
-		utils.FailWithMsg(c, err.Error())
+	if err := sub.SaveSubscription(c.Request.Context(), selection); err != nil {
+		utils.FailWithMsg(c, "更新失败: "+err.Error())
 		return
 	}
 
 	utils.OkWithMsg(c, "更新成功")
+}
+
+func subscriptionSelection(c *gin.Context, nodes []models.Node, groups, airports, scripts string) (models.SubscriptionSelection, bool) {
+	airportIDs, err := parseCommaSeparatedIntIDs(airports)
+	if err != nil {
+		utils.FailWithMsg(c, "机场ID格式有误")
+		return models.SubscriptionSelection{}, false
+	}
+	if airports != "" && len(airportIDs) == 0 {
+		utils.FailWithMsg(c, "机场ID不能为空")
+		return models.SubscriptionSelection{}, false
+	}
+	selection := models.SubscriptionSelection{
+		NodeIDs: make([]int, 0, len(nodes)), Groups: strings.Split(groups, ","),
+		AirportIDs: airportIDs, ScriptIDs: make([]int, 0),
+	}
+	for _, node := range nodes {
+		selection.NodeIDs = append(selection.NodeIDs, node.ID)
+	}
+	for _, raw := range strings.Split(scripts, ",") {
+		if id, err := strconv.Atoi(raw); err == nil {
+			selection.ScriptIDs = append(selection.ScriptIDs, id)
+		}
+	}
+	return selection, true
 }
 
 // 删除节点

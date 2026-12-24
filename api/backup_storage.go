@@ -3,12 +3,10 @@ package api
 import (
 	"context"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"strings"
 
-	"sublink/database"
 	"sublink/models"
 	backupservice "sublink/services/backup"
 	"sublink/services/scheduler"
@@ -28,17 +26,6 @@ func storageBackupError(c *gin.Context, key, message string, err error) {
 
 func storageBackupOK(c *gin.Context, key, message string, data any) {
 	utils.OkDetailedI18n(c, message, data, "settings.backup.storageApi."+key, nil)
-}
-
-func requireSQLiteBackup(c *gin.Context) bool {
-	if !requireBackupAdmin(c) {
-		return false
-	}
-	if !database.IsSQLite() {
-		storageBackupError(c, "sqliteOnly", "系统存储备份当前仅支持 SQLite", nil)
-		return false
-	}
-	return true
 }
 
 func GetLocalBackupSettings(c *gin.Context) {
@@ -71,19 +58,9 @@ func UpdateLocalBackupSettings(c *gin.Context) {
 		storageBackupError(c, "loadFailed", "读取本地备份保留份数失败", err)
 		return
 	}
-	cfg := backupservice.LocalConfig{ScheduleEnabled: req.ScheduleEnabled, CronExpr: req.CronExpr, RetentionCount: count}
-	if cfg.ScheduleEnabled && !database.IsSQLite() {
-		storageBackupError(c, "sqliteOnly", "系统存储备份当前仅支持 SQLite", nil)
-		return
-	}
-	if err := backupservice.SaveLocalConfig(cfg); err != nil {
-		storageBackupError(c, "saveFailed", "保存本地备份设置失败", err)
-		return
-	}
-	cfg, err = backupservice.LoadLocalConfig()
-	if err == nil {
-		err = scheduler.GetSchedulerManager().UpdateStorageBackupJob(scheduler.JobIDLocalBackup, cfg.CronExpr, cfg.ScheduleEnabled)
-	}
+	cfg, err := scheduler.GetSchedulerManager().SaveLocalBackupSchedule(backupservice.LocalConfig{
+		ScheduleEnabled: req.ScheduleEnabled, CronExpr: req.CronExpr, RetentionCount: count,
+	})
 	if err != nil {
 		storageBackupError(c, "saveFailed", "加载本地备份计划失败", err)
 		return
@@ -92,7 +69,7 @@ func UpdateLocalBackupSettings(c *gin.Context) {
 }
 
 func CreateLocalBackup(c *gin.Context) {
-	if !requireSQLiteBackup(c) {
+	if !requireBackupAdmin(c) {
 		return
 	}
 	file, err := runManualBackupTask(c.Request.Context(), models.TaskTypeLocalBackup, "本地手动备份", backupservice.CreateLocalBackup)
@@ -138,17 +115,7 @@ func RestoreLocalBackup(c *gin.Context) {
 		return
 	}
 	// 迁移任务会删除临时上传文件，因此先复制备份，保留历史文件。
-	restoreBackup(c, req, "本地", func(ctx context.Context, name string, dst io.Writer) (int64, error) {
-		file, info, err := backupservice.OpenLocalBackup(name)
-		if err != nil {
-			return 0, err
-		}
-		defer func() { _ = file.Close() }()
-		if info.Size > backupservice.MaxBackupArchiveBytes {
-			return 0, fmt.Errorf("本地备份超过 %d 字节限制", backupservice.MaxBackupArchiveBytes)
-		}
-		return io.Copy(dst, backupDownloadReader{ctx: ctx, Reader: file})
-	})
+	restoreBackup(c, req, "本地", backupservice.CopyLocalBackup)
 }
 
 func GetS3BackupSettings(c *gin.Context) {
@@ -178,10 +145,6 @@ func UpdateS3BackupSettings(c *gin.Context) {
 	cfg, err := s3ConfigFromRequest(c)
 	if err != nil {
 		storageBackupError(c, "invalidSettings", "S3 设置无效", err)
-		return
-	}
-	if cfg.ScheduleEnabled && !database.IsSQLite() {
-		storageBackupError(c, "sqliteOnly", "系统存储备份当前仅支持 SQLite", nil)
 		return
 	}
 	if err := backupservice.SaveS3Config(cfg); err != nil {
@@ -216,7 +179,7 @@ func TestS3Backup(c *gin.Context) {
 }
 
 func UploadS3Backup(c *gin.Context) {
-	if !requireSQLiteBackup(c) {
+	if !requireBackupAdmin(c) {
 		return
 	}
 	cfg, err := backupservice.LoadS3Config()

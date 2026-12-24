@@ -7,7 +7,7 @@ export function getSubscriptions(params = {}) {
   return request({
     url: '/v1/subcription/get',
     method: 'get',
-    params
+    params: { ...params, includeLogs: false }
   }).then((response) => {
     // 处理分页响应
     const data = response.data?.items || response.data;
@@ -26,6 +26,15 @@ export function getSubscriptions(params = {}) {
       response.data = data;
     }
     return response;
+  });
+}
+
+export function getSubscriptionAccessLogs(id, params, signal) {
+  return request({
+    url: '/v1/subcription/' + id + '/access-logs',
+    method: 'get',
+    params,
+    signal
   });
 }
 
@@ -207,9 +216,10 @@ export function getChainOptions(subId) {
 }
 
 // 预览订阅的整体链式代理配置
-export function previewChainLinks(subId) {
+export function previewChainLinks(subId, view) {
   return request({
     url: `/v1/subcription/${subId}/chain-rules/preview`,
-    method: 'get'
+    method: 'get',
+    params: { view }
   });
 }

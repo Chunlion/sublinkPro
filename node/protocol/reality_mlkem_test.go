@@ -19,8 +19,8 @@ func TestRealityMLKEMOptionalBoolConversion(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if strings.Contains(link, "mlkem") {
-				t.Fatal("Mihomo field leaked into a VLESS share link")
+			if field != "" && !strings.Contains(link, strings.ReplaceAll(field, ": ", "=")) {
+				t.Fatal("Upstream VLESS share link lost explicit source value")
 			}
 			converted, err := LinkToProxy(Urls{Url: link, RealityMLKEM: proxy.RealityMLKEM()}, OutputConfig{})
 			if err != nil {
@@ -54,7 +54,7 @@ func TestRealityMLKEMIgnoresOtherProtocolsAndNonReality(t *testing.T) {
 		"vless://12345678-1234-1234-1234-123456789abc@example.com:443?security=none&type=tcp#plain",
 		"trojan://test@example.com:443#trojan",
 	} {
-		proxy, err := LinkToProxy(Urls{Url: link, RealityMLKEM: &value}, OutputConfig{})
+		proxy, err := LinkToProxy(Urls{Url: link, RealityMLKEM: &value, DefaultRealityMLKEM: true}, OutputConfig{})
 		if err != nil {
 			t.Fatal(err)
 		}

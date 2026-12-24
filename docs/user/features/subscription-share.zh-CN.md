@@ -1,6 +1,6 @@
-[English](subscription-share.md) | 简体中文
+简体中文 | [English](subscription-share.md)
 
-[返回指南目录](../README.zh-CN.md)
+[返回指南目录](../README.md)
 
 # 订阅分享管理
 
@@ -53,6 +53,8 @@
 └── IP 地理位置自动识别，了解用户分布
 ```
 
+访问记录弹窗默认每页加载 20 条，可通过分页控件选择每页 10、20、50 或 100 条。搜索和排序应用于所选订阅或分享的全部历史记录。
+
 ---
 
 ## 升级说明
@@ -70,6 +72,8 @@
 - 在 **用户中心 -> Sub-Store** 启用 sidecar 并选择目标后，分享链接还可以请求已选中的扩展目标：`loon`、`egern`、`stash`、`surfboard`、`shadowrocket`、`quanx`、`sing-box`、`json`。
 - 扩展输出使用 SublinkPro 的 mihomo/Clash YAML 作为桥接格式，并调用外部 Sub-Store sidecar。sidecar parser 只转换代理节点，不保留策略组、规则、DNS 等完整 Clash 配置段。
 - 如果请求扩展客户端时未配置 sidecar，或目标未在用户中心选中，请求会返回明确错误，不会静默回退到 V2ray。
+
+配置语法和格式兼容性见[各客户端官方参考](../../development/protocol-development.zh-CN.md#各客户端目标的官方参考)及[各协议上游参考](../../development/protocol-development.zh-CN.md#各协议的上游参考)。
 
 ## 订阅更新间隔
 
@@ -239,7 +243,7 @@ Base64 已保存的配置和用户自动更新成功报告支持首次及自动�
 
 ## VLESS REALITY 兼容说明
 
-导入 Clash / mihomo YAML 时，`reality-opts.support-x25519mlkem768` 会经由内部存储的 VLESS URL 保留到订阅输出、延迟检测及下载测速使用的 Proxy。URL 参数为 `support-x25519mlkem768=true` 或 `false`（输入也接受 `1` / `0`）。显式 `false` 与未指定保持区分；空值或无效 URL 值视为未指定。普通 TLS 节点不会因该参数而新增 REALITY 配置。在节点字段编辑器中可选择 `true`、`false` 或空选项，空选项表示恢复上游默认行为。
+导入 Clash / mihomo YAML 时，`reality-opts.support-x25519mlkem768` 会经由内部存储的 VLESS URL 保留到订阅输出、延迟检测及下载测速使用的 Proxy。URL 参数为 `support-x25519mlkem768=true` 或 `false`（输入也接受 `1` / `0`）。显式 `false` 与未指定保持区分；空值或无效 URL 值视为未指定。普通 TLS 节点不会因该参数而新增 REALITY 配置。在节点字段编辑器中可选择 `true`、`false` 或空选项，空选项表示清除源值。最终 Mihomo 兼容 YAML 订阅默认输出 true，节点级 Mihomo 覆写和显式 false 优先；其他输出格式不注入此默认值。该参数不保证与所有客户端和服务端版本兼容。
 
 VLESS、Trojan 分享链接中的 REALITY `spx`（`spiderX`，爬虫初始路径）和 `pqv`（`mldsa65Verify`，额外的 ML-DSA-65 证书签名验证公钥）会在解析、字段编辑和 URL 导出时保留。编辑器对应字段为 `Query.SpiderX`、`Query.Mldsa65Verify`；清空字段会移除对应 URL 参数。参数值采用 URL 编码，因此爬虫路径可以携带查询参数。
 

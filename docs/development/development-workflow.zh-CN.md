@@ -1,12 +1,12 @@
-[English](development-workflow.md) | 简体中文
+简体中文 | [English](development-workflow.md)
 
-[返回指南目录](README.zh-CN.md)
+[返回指南目录](README.md)
 
 # 开发工作流
 
 ## 1. 定位修改
 
-从[开发指南](getting-started.zh-CN.md)查找入口和正常调用链。路由放在 routers/，HTTP 处理器放在 api/，业务规则放在 services/，持久化逻辑放在 models/。修改 API 契约时，同步修改相关的前端请求和界面。修改默认值或配置优先级前，核对[配置说明](../user/configuration.zh-CN.md)。
+从[开发指南](getting-started.zh-CN.md)查找入口和正常调用链，按[代码规范](code-standards.zh-CN.md)确定各项职责所属的包或模块及具体文件。修改 API 契约时，同步修改相关的前端请求和界面。修改默认值或配置优先级前，核对[配置说明](../user/configuration.zh-CN.md)。
 
 ## 2. 实现并验证行为
 
@@ -24,6 +24,8 @@
 
 ## 3. 本地验证
 
+按[提交前自查清单](code-standards.zh-CN.md#提交前自查)检查完整差异，修正代码归属、改动范围和错误处理方面的违规后再提交评审。
+
 | 范围 | 命令 |
 | --- | --- |
 | 后端 | 用 gofmt 格式化修改过的 Go 文件，再在仓库根目录运行 go build ./...、golangci-lint run 和 go test ./...。 |
@@ -34,4 +36,4 @@
 
 ## 4. 提交评审
 
-遵循[贡献指南](../../CONTRIBUTING.zh-CN.md)。PR 以 dev 为目标分支，说明验证结果并查看自动检查报告。推送修复后，按[PR 自动检查](getting-started.zh-CN.md#6-pr-自动检查)使用 /recheck。
+遵循[贡献指南](../../CONTRIBUTING.md)。PR 以 dev 为目标分支，说明验证结果并查看自动检查报告。推送修复后，按[PR 自动检查](getting-started.zh-CN.md#6-pr-自动检查)使用 /recheck。

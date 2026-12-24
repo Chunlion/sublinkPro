@@ -1,4 +1,116 @@
 {
+  "mcp": {
+    "title": "MCP access",
+    "restKeys": "REST API keys",
+    "enabled": "Enable MCP",
+    "publicOrigin": "MCP address",
+    "originHelp": "Localhost and private IP addresses can use HTTP. Public access and OAuth use HTTPS. Enter the scheme, host, and optional port. Changing the address revokes OAuth grants.",
+    "connection": "Client configuration",
+    "copyCodex": "Copy Codex configuration",
+    "copyClaude": "Copy Claude Code configuration",
+    "copyGeneric": "General configuration",
+    "configHelp": "Set SUBLINK_MCP_TOKEN for Codex and Claude Code. Replace YOUR_MCP_KEY in the general configuration with your MCP key. ChatGPT uses a registered OAuth client.",
+    "configHelpLocal": "This address uses local HTTP. Set SUBLINK_MCP_TOKEN for Codex and Claude Code, or replace YOUR_MCP_KEY in the general configuration. Use an HTTPS address for OAuth.",
+    "name": "Name",
+    "redirectUri": "Exact HTTPS callback",
+    "redirectUriHelp": "Enter the full URL provided by the OAuth client. Your browser opens it after authorization. Configure a proxy in your browser or operating system if needed.",
+    "expiresAt": "Expiry",
+    "permanent": "Never expires",
+    "expirationHelp": "Leave empty to expire in 90 days.",
+    "clientId": "Client ID",
+    "clientSecret": "OAuth client secret",
+    "keyValue": "MCP key",
+    "showOnce": "Copy this secret now. It is shown only once.",
+    "empty": "No entries yet.",
+    "inactive": "Inactive",
+    "revoke": "Revoke",
+    "confirmRevoke": "Revoke this credential or grant? Connected clients will lose access.",
+    "confirmDelete": "Permanently delete “{{name}}”?",
+    "confirmDeleteClient": "Permanently delete “{{name}}” and its OAuth grants?",
+    "create": "Create",
+    "copy": "Copy",
+    "retry": "Retry",
+    "keys": {
+      "title": "MCP keys",
+      "create": "Create MCP key"
+    },
+    "clients": {
+      "title": "OAuth clients",
+      "create": "Register OAuth client"
+    },
+    "grants": {
+      "title": "OAuth grants"
+    },
+    "modules": {
+      "sharing": "Subscription shares",
+      "sensitive_export": "Sensitive exports",
+      "hosts": "Host mappings",
+      "country_rules": "Country rules",
+      "geoip": "GeoIP database",
+      "node_checks": "Detection center",
+      "tags": "Tags",
+      "scripts": "Scripts",
+      "proxy_gateway": "Proxy gateway",
+      "cloudflared": "Cloudflare Tunnel",
+      "telegram": "Telegram bot",
+      "webhooks": "Webhooks",
+      "ai_assistant": "AI assistant",
+      "substore": "Sub-Store",
+      "backups": "System backup",
+      "recovery": "Data recovery",
+      "backup_transfer": "Remote backup transfer",
+      "templates": "Templates",
+      "airports": "Airports",
+      "tasks": "Task center",
+      "rule_providers": "Rule providers",
+      "dashboard": "Dashboard",
+      "nodes": "Nodes",
+      "subscriptions": "Subscriptions",
+      "profile": "Profile",
+      "settings": "Settings"
+    },
+    "rateLimits": {
+      "title": "MCP rate limits",
+      "help": "Each key or OAuth grant has its own quota. The rate controls sustained traffic and the burst size allows short spikes. Changes take effect when saved.",
+      "transport": "All MCP requests",
+      "tools": "Tool calls",
+      "perSecond": "Requests per second",
+      "burst": "Burst size"
+    },
+    "presets": {
+      "label": "Permission preset",
+      "read": "Standard modules · read only",
+      "write": "Standard modules · read and write",
+      "custom": "Custom permissions",
+      "help": "Grant sensitive exports, remote backup transfer, and recovery individually in permission details.",
+      "showDetails": "View or edit permissions",
+      "hideDetails": "Hide permission details"
+    },
+    "permissions": {
+      "none": "No access",
+      "read": "Read only",
+      "write": "Read and write"
+    },
+    "errors": {
+      "origin": "Enter an address such as http://localhost:3000 or https://sublink.example.com with only the scheme, host, and optional port.",
+      "httpsRequired": "HTTP is available for localhost, loopback addresses, and private IP addresses. Use HTTPS or enter the device's private LAN IP address.",
+      "rateLimits": "Use positive integers. All requests allow up to 120 per second and a burst of 480. Tool calls allow up to 60 per second and a burst of 240.",
+      "recordActive": "Revoke this record before deleting it.",
+      "recordMissing": "This record no longer exists.",
+      "invalidSettings": "Check the MCP settings.",
+      "invalidKey": "Enter a name, select permissions, and choose a valid expiration option.",
+      "invalidClient": "Enter a name, an exact HTTPS callback, and permissions.",
+      "invalidConsent": "The authorization request is unavailable. Start the connection again.",
+      "invalidPermissions": "Select permissions within the client's allowed scope.",
+      "unavailable": "MCP is unavailable."
+    },
+    "consent": {
+      "title": "Authorize MCP access",
+      "request": "{{name}} is requesting permission to use SublinkPro. Choose the modules it can access.",
+      "deny": "Deny",
+      "allow": "Authorize"
+    }
+  },
   "auth": {
     "page": {
       "welcome": "Welcome back",
@@ -99,11 +211,12 @@
     "en-USDesc": "Switch to English interface"
   },
   "navigation": {
+    "menu": "Navigation menu",
     "groups": {
       "dashboard": "Dashboard",
       "subscription": "Subscription Management",
       "script": "Script Management",
-      "accessKey": "API Keys",
+      "accessKey": "External Access",
       "system": "System Settings",
       "changelog": "Changelog"
     },
@@ -117,7 +230,7 @@
       "templates": "Templates",
       "tags": "Tags",
       "scripts": "Scripts",
-      "accessKeys": "API Keys",
+      "accessKeys": "External Access",
       "tasks": "Tasks",
       "hosts": "Host",
       "countryRules": "Country Rules",
@@ -202,6 +315,8 @@
     },
     "page": {
       "actions": {
+        "cardView": "Card view",
+        "listView": "List view",
         "addAirport": "Add Airport",
         "pullAllTooltip": "Pull subscriptions for all enabled airports",
         "pullAll": "Pull All Subscriptions",
@@ -341,6 +456,8 @@
         "title": "Custom request headers",
         "description": "Add extra headers by row. Blank rows are not submitted. Configure User-Agent with the dedicated field above.",
         "add": "Add header",
+        "enableHwid": "Enable X-HWID",
+        "hwidDescription": "Generate a device ID for this airport or enter one your provider has authorized. The first registration may use a device slot.",
         "key": "Header Key",
         "value": "Header Value",
         "keyPlaceholder": "Example: X-Custom-Token",
@@ -350,7 +467,8 @@
         "empty": "No extra request headers are configured. Add them if needed.",
         "errors": {
           "missingKey": "Enter a request header key",
-          "userAgentDedicated": "Set User-Agent with the dedicated field above"
+          "userAgentDedicated": "Set User-Agent with the dedicated field above",
+          "duplicateHwid": "Keep only one X-HWID request header."
         }
       },
       "proxyDownload": {
@@ -367,6 +485,8 @@
         "skipTls": "Ignore certificate verification",
         "skipTlsDescription": "Skip TLS certificate checks",
         "skipTlsAlert": "This reduces security. Enable only for trusted subscription sources with certificate issues.",
+        "testDialer": "Default check dialer",
+        "testDialerHelp": "Used for checks on this airport’s nodes that inherit the setting. Subscriptions use their chain rules and node defaults.",
         "updateAfterDetect": "Check after update",
         "updateAfterDetectDescription": "Run the selected check strategy for this airport's nodes immediately after subscription update completes",
         "detectProfile": "Check strategy",
@@ -382,6 +502,32 @@
         "backfill": "Backfill country for existing nodes",
         "backfillDescription": "Also parse and fill country code for this airport's existing nodes when pulling",
         "alert": "Country information is parsed from country keywords or emoji flags in node names, matched according to system-configured country rules"
+      },
+      "retention": {
+        "title": "Historical node retention",
+        "description": "On a complete update, keep nodes missing from the upstream subscription based on their saved test results. Set both conditions to Off to disable retention.",
+        "delay": "Latency check",
+        "speed": "Download speed test",
+        "off": "Off",
+        "passed": "Latest test passed",
+        "below": "Latest latency below threshold",
+        "above": "Latest download speed above threshold",
+        "maxDelay": "Latency threshold (ms)",
+        "minSpeed": "Speed threshold (MB/s)",
+        "match": "Combine conditions",
+        "any": "Match any",
+        "all": "Match all",
+        "age": "Test result validity",
+        "limited": "Recent results only",
+        "unlimited": "Unlimited",
+        "hours": "Validity (hours)",
+        "recheckHelp": "To retest historical nodes, use a scheduled node check or configure post-update checks to test the entire airport.",
+        "errors": {
+          "delay": "Enter a valid positive integer for the latency threshold",
+          "speed": "The download speed threshold must be greater than 0",
+          "age": "Enter a positive whole number of hours or select Unlimited",
+          "condition": "Select a valid historical node retention condition"
+        }
       },
       "nodeProcessing": {
         "alert": "The following rules take effect immediately when pulling subscriptions. Filtered nodes are not stored in the database.",
@@ -811,7 +957,7 @@
         "idHelper": "1-32 lowercase letters, digits, underscores, or hyphens. The ID cannot be changed after creation.",
         "name": "Display name",
         "enabled": "Enable this routing profile",
-        "sticky": "Keep the outbound by Profile.Account",
+        "stickyModeProfileAccount": "Account / client IP",
         "stickyHelper": "Usernames with an account use account affinity; profile-only usernames use client-IP affinity.",
         "authenticationRequired": "Username/password authentication is disabled, so clients can only use the default profile. Enable authentication to select other routing profiles through the username.",
         "summary": "{{selection}} · {{candidates}} candidates · up to {{attempts}} attempts · {{filters}} filter values",
@@ -884,11 +1030,13 @@
         "maxConnectionDurationSeconds": "Maximum connection duration (seconds)",
         "maxConnectionDurationSecondsHelper": "0 disables the duration limit.",
         "stickySessionEnabled": "Enable sticky sessions",
-        "stickySessionEnabledHelper": "Prefer the last successful outbound node for the same client during the TTL. Unhealthy, cooling, or out-of-pool nodes are automatically replaced.",
+        "stickySessionEnabledHelper": "Prefer the last successful outbound node for each sticky key during the TTL. Select another node when it becomes unhealthy, enters cooldown, or leaves the pool.",
         "stickySessionSpecificHelper": "Strict specific-node routing already fixes the outbound node, so sticky sessions are not needed.",
         "stickySessionMode": "Sticky key",
         "stickySessionModeClientIp": "Client IP",
         "stickySessionModeUsername": "Proxy username",
+        "stickySessionModeTargetHost": "Destination domain / IP",
+        "stickySessionTargetHostHelper": "Requests to the same destination domain or IP share a binding within the listener and policy. Ports and paths are ignored.",
         "stickySessionTtlSeconds": "Sticky TTL (seconds)",
         "stickySessionTtlSecondsHelper": "Range: 60-604800 seconds. Each successful connection refreshes the TTL.",
         "stickySessionUsernameHelper": "Independent accounts use account affinity. Legacy profile-account usernames retain their existing affinity behavior.",
@@ -1330,18 +1478,18 @@
       }
     },
     "databaseMigration": {
-      "title": "SQLite Data Migration",
-      "subheader": "Upload a backup.zip or SQLite database file from an old instance and import it into this instance",
+      "title": "Database migration",
+      "subheader": "Import a system backup ZIP or SQLite database file into this instance",
       "alerts": {
-        "overwrite": "This operation overwrites business data in the current instance. Use it only for the first migration into a newly deployed MySQL / PostgreSQL instance, and back up the current instance first.",
-        "recommendBackup": "Uploading <strong>backup.zip</strong> exported from the old SQLite instance is recommended. Uploading a <strong>.db</strong> file directly migrates database records only and will not restore the template directory.",
-        "exportGuide": "To export a backup from the old instance, sign in to the old admin UI, open <strong>System Backup</strong> from the avatar menu in the upper right, and download <strong>backup.zip</strong>. The archive includes the <strong>db</strong> and <strong>template</strong> directories and is suitable as a migration source."
+        "overwrite": "Importing overwrites business data in this instance. Use a fresh target database for migration and back up this instance first.",
+        "recommendBackup": "Use a <strong>system backup ZIP</strong> exported from a SQLite, MySQL or PostgreSQL instance. A standalone <strong>.db</strong> file restores database records only and excludes templates.",
+        "exportGuide": "To export a backup from the old instance, sign in to the old admin UI, open <strong>System Backup</strong> from the avatar menu in the upper right, then select <strong>Download fresh system backup</strong> in the local backup section. The archive includes the <strong>db</strong> and <strong>template</strong> directories and is suitable as a migration source."
       },
       "warnings": {
         "title": "The latest migration contains {{count}} warnings",
         "helper": "These warnings are also available in the Database Migration task details in Task Center."
       },
-      "fileSupport": "Supports `backup.zip`, `.db`, `.sqlite`, `.sqlite3`",
+      "fileSupport": "Supports `.zip`, `.db`, `.sqlite`, `.sqlite3`",
       "options": {
         "accessKeys": "Migrate AccessKey",
         "accessKeysHelper": "If old API Keys do not work after migration, make sure the current instance uses the same API encryption key as the old instance, or regenerate them after migration.",
@@ -1359,7 +1507,7 @@
         "completedWithWarnings": "Migration completed with {{count}} warnings. Restart the project instance, sign in again, and check the data.",
         "completed": "Migration completed. Restart the project instance, sign in again, and check the data.",
         "taskFailed": "Migration task failed. Check Task Center for details.",
-        "fileRequired": "Choose a backup.zip or SQLite database file first",
+        "fileRequired": "Choose a system backup ZIP or SQLite database file first",
         "confirmRequired": "Confirm that this import will overwrite current instance data first",
         "started": "Migration task started. You can track progress in the lower-right progress panel or Task Center.",
         "startFailed": "Failed to start migration task"
@@ -1546,7 +1694,7 @@
         "title": "System backup · Local",
         "subheader": "Download a fresh system backup or keep backup history on the server (backups/ alongside db by default).",
         "sensitive": "Backups contain sensitive data. Keep downloaded files secure.",
-        "scheduleHelper": "Create backups on the server on a cron schedule (SQLite only).",
+        "scheduleHelper": "Create backups on the server on a cron schedule.",
         "taskHistory": "View records of newly created backups (including immediate downloads) and scheduled backups in Tasks.",
         "create": "Back up on server now",
         "creating": "Creating backup…",
@@ -1637,7 +1785,7 @@
         },
         "form": {
           "allowInsecureHttp": "Allow insecure HTTP S3 connections",
-          "scheduleHelper": "Create and upload system backups on a cron schedule (SQLite only)."
+          "scheduleHelper": "Create and upload system backups on a cron schedule."
         },
         "actions": {
           "upload": "Back up to S3 now"
@@ -1671,8 +1819,7 @@
         "listed": "Backup list loaded",
         "downloadFailed": "Could not download backup: {{message}}",
         "restoreFailed": "Could not start restore: {{message}}",
-        "restoreStarted": "Restore task started",
-        "sqliteOnly": "System backup currently supports SQLite only"
+        "restoreStarted": "Restore task started"
       },
       "title": "System Backup and WebDAV",
       "subheader": "Upload system backups to WebDAV and restore this instance from a remote backup.",
@@ -1702,7 +1849,7 @@
         "allowInsecureHttp": "Allow insecure HTTP WebDAV",
         "allowPrivateNetwork": "Allow private-network or local addresses",
         "scheduleEnabled": "Enable scheduled backup",
-        "scheduleHelper": "Automatically create a system backup and upload it to WebDAV on a cron schedule. Scheduled backups currently support SQLite deployments only.",
+        "scheduleHelper": "Automatically create a system backup and upload it to WebDAV on a cron schedule.",
         "cronExpr": "Backup schedule"
       },
       "actions": {
@@ -1757,7 +1904,6 @@
         "testSucceeded": "WebDAV connection test succeeded",
         "testFailed": "WebDAV connection test failed: {{message}}",
         "archiveFailed": "Failed to create system backup: {{message}}",
-        "sqliteOnly": "WebDAV system backup currently supports SQLite only",
         "uploadSucceeded": "Backup {{name}} uploaded to WebDAV",
         "uploadFailed": "Failed to upload WebDAV backup: {{message}}",
         "listed": "WebDAV backup list loaded",
@@ -2057,6 +2203,30 @@
     }
   },
   "nodes": {
+    "dialer": {
+      "source": "Dialer source",
+      "inherit": "Inherit airport default",
+      "specified": "Specify a dialer",
+      "off": "Use no node dialer",
+      "usage": "Dialer usage",
+      "keep": "Keep existing usage",
+      "shared": "Use for checks and as the subscription default",
+      "testOnly": "Use only for system checks",
+      "invalid": "The dialer configuration is invalid.",
+      "self": "A node cannot use itself as its dialer.",
+      "targetUnavailable": "The selected dialer is unavailable. Select another node.",
+      "nodeOnly": "Select a saved dialer node.",
+      "nodeOrGroup": "Select a node for checks or enter a subscription group name. Chain rules take precedence over the subscription default.",
+      "direct": "Direct to the node under test",
+      "selectedPath": "{{name}} (node setting)",
+      "inheritedPath": "{{name}} (airport default)",
+      "unavailable": "Node #{{id}} is unavailable. Select another node.",
+      "testResult": "System checks · {{path}}",
+      "checkFailed": "{{node}} failed its check through {{dialer}}",
+      "failureCount": "{{count}} nodes failed checks through dialers",
+      "exportResult": "Subscription default · {{path}} (chain rules take precedence)",
+      "loading": "Loading dialer node…"
+    },
     "common": {
       "unknownNode": "Unknown node"
     },
@@ -2137,7 +2307,8 @@
       "editTitle": "Edit Node",
       "fields": {
         "link": "Node link",
-        "linkPlaceholder": "Supports proxy links such as vmess://, vless://, wireguard://, WireGuard standard configuration files containing [Interface] and [Peer], Clash YAML configuration containing proxies, and Base64 subscription links. Use new lines for multiple entries.",
+        "linkAddHelp": "Paste node share links (such as vmess://, vless://, or wireguard://), one per line. You can also paste the contents of a WireGuard .conf file with [Interface] and [Peer] sections or a Clash / Mihomo YAML file with a proxies: section. Import Base64 subscription URLs in Airport Management. Decode Base64 text before pasting the node links one per line.",
+        "linkEditHelp": "Paste a node share link or the contents of a WireGuard .conf file with [Interface] and [Peer] sections.",
         "remarkName": "Remark name",
         "remarkNameHelper": "Custom remarks are saved in the Name field and will not be overwritten by airport updates.",
         "nameMode": "Effective name",
@@ -2294,7 +2465,10 @@
         "updatedAt": "Updated at"
       },
       "values": {
-        "manualAdd": "Manual add"
+        "manualAdd": "Manual add",
+        "unnamedDialer": "Unnamed dialer node (#{{id}})",
+        "dialerUnavailable": "Dialer node unavailable (#{{id}})",
+        "dialerLookupFailed": "Could not load dialer node (#{{id}})"
       },
       "rawProtocolInfo": "Raw protocol information",
       "viewIpDetails": "Click to view IP details",
@@ -2324,7 +2498,7 @@
       },
       "selectPlaceholder": "Please select",
       "mlkem": {
-        "preserve": "Keep original",
+        "preserve": "Enabled by default / preserve explicit source value",
         "enable": "Enable",
         "disable": "Disable"
       },
@@ -2632,7 +2806,7 @@
         "fieldLabel": "Dialer proxy node",
         "placeholder": "Select or enter a proxy node or policy group name; leave blank to clear dialer proxy",
         "helper": "Tip: dialer proxy is used for chain proxy, sending traffic through this node before forwarding. Leave blank to clear dialer proxy settings.",
-        "warning": "Dialer proxy is only available with Clash-Meta core",
+        "warning": "Keeping the existing usage preserves settings that are limited to system checks.",
         "confirm": "Confirm change"
       }
     },
@@ -2970,6 +3144,11 @@
     },
     "accessLogs": {
       "title": "Access Logs",
+      "invalidSubscription": "Invalid subscription ID",
+      "invalidQuery": "Invalid access log query",
+      "loading": "Loading access logs",
+      "loadFailed": "Failed to load access logs",
+      "retry": "Retry",
       "ip": "IP Address",
       "region": "Source Region",
       "visits": "Visits",
@@ -3021,6 +3200,7 @@
       "emptyRules": "No chain proxy rules yet",
       "emptyRulesDescription": "Chain proxy can configure entry proxies for nodes to relay traffic.",
       "addRule": "Add rule",
+      "previewExportDialers": "Preview exported dialers",
       "previewFullChain": "Preview full chain",
       "backToList": "Back to list",
       "saveRule": "Save rule",
@@ -3139,6 +3319,11 @@
         "table": {
           "node": "Node",
           "matchedRule": "Matched rule",
+          "exportDialer": "Exported dialer",
+          "exportSource": {
+            "rule": "Chain rule",
+            "node": "Node default"
+          },
           "entryProxy": "Entry proxy"
         }
       }
@@ -4044,7 +4229,8 @@
   },
   "footer": {
     "feedback": "Feedback",
-    "license": "Open-source license"
+    "license": "Open-source license",
+    "telegramCommunity": "Telegram group"
   },
   "notifications": {
     "title": "Notifications",
@@ -4079,14 +4265,6 @@
       "geoip": "GeoIP Settings",
       "clearIpCache": "Clear IP cache",
       "logout": "Log out"
-    },
-    "backup": {
-      "title": "System Backup",
-      "confirm": "Generate and download a system backup now?",
-      "generating": "Generating backup...",
-      "downloadStarted": "Backup download started",
-      "invalidFile": "Invalid backup file",
-      "requestFailed": "Backup request failed"
     },
     "ipCache": {
       "currentCount": "Current cache entries: {{count}}",
@@ -4222,6 +4400,7 @@
     "viewMigrationWarnings": "View {{count}} migration warnings",
     "migrationWarningSummary": "{{count}} migration warnings",
     "unlockSummary": "{{matched}}/{{total}} unlock checks matched",
+    "subscriptionRetentionSummary": "Added {{added}} · Updated {{updated}} · Existing or skipped {{skipped}} · Deleted {{deleted}} · Historical nodes kept {{retained}}",
     "fields": {
       "name": "Name",
       "type": "Type",
@@ -4360,6 +4539,7 @@
   },
   "components": {
     "pagination": {
+      "pageNumber": "Page number",
       "empty": "0 items",
       "rowsPerPage": "Rows per page",
       "first": "First page",

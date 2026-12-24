@@ -1,6 +1,6 @@
-English | [简体中文](chain-proxy.zh-CN.md)
+[简体中文](chain-proxy.zh-CN.md) | English
 
-[Guide index](../README.md)
+[Guide index](../README.en.md)
 
 # Chain Proxy
 
@@ -77,6 +77,31 @@ Both **intermediate nodes** and **target nodes** support dynamic condition based
 
 > [!NOTE]
 > Chain proxy rules are **saved per subscription and applied during subscription generation**. They are not global runtime proxy rules. Template proxy groups come from the Clash template associated with the subscription. Final generated nodes implement the chain through Clash `dialer-proxy`.
+
+### Node dialers and subscription export
+
+After choosing a dialer in the node editor, select **Use for checks and as the subscription default** or **Use only for system checks**. Both apply the selected node to system checks. A named policy group is a subscription default. System checks for that node use the airport default if configured, or connect directly.
+
+For a dialer used only for system checks, node details show the current dialer node name with its usage below.
+
+| Node dialer usage | A subscription rule supplies a dialer | No effective subscription rule |
+|:---|:---|:---|
+| Use for checks and as the subscription default | Use the rule’s dialer | Use the node’s dialer |
+| Use only for system checks | Use the rule’s dialer | Omit `dialer-proxy` |
+
+In **Chain Proxy**, open **Preview exported dialers** to see which node default or chain rule supplies the Clash/Mihomo dialer. The preview covers node and chain settings before protocol link parsing and `subMod` scripts. **Preview full chain** shows the rule graph. The dialer node itself remains eligible for independent subscription selection. Airport default check dialers apply to system checks only.
+
+Unlock checks and speed tests resolve their dialer from the same node settings and airport defaults. During upgrade, a saved dialer keeps its value and becomes the default for checks and subscription export. Nodes without a dialer inherit the airport setting.
+
+When a node filter script reconstructs an existing node, keep its `ID` to retain its dialer settings.
+
+### Circular dependencies
+
+When exporting a Clash, Mihomo, or Stash subscription, SublinkPro checks the resolved `dialer-proxy` and proxy-group references. A node cannot use itself as its upstream, including through nested groups. An explicit loop such as `A → Upstream → B → A` blocks the export and displays the cycle path.
+
+When a template group expands an empty member list, `__ALL_PROXIES__`, or `include-all-proxies`, SublinkPro excludes the candidates that would close a loop. The same check applies to condition-generated chain groups. For a template group that would become empty, add a safe explicit member or set `empty-fallback` to a safe proxy such as `REJECT`. SublinkPro reports the fallback in the output. Export fails when the group cannot be made safe with its configured members or fallback.
+
+Inline provider payloads and provider dialer overrides are part of the check. For a client-managed HTTP or file provider in an upstream chain, use a fixed `override.dialer-proxy` to make the members' upstream verifiable. Remote templates and proxy lists can change between saves, so their contents are checked during export when available. SublinkPro checks the result of subscription scripts and restores any required upstream groups when Stash conversion returns only the proxy list. It verifies the restored dependencies against the converted nodes. [Mihomo proxy groups](https://wiki.metacubex.one/en/config/proxy-groups/), [Stash proxy chains](https://stash.wiki/en/proxy-protocols/dialer-proxy).
 
 ### Common examples
 

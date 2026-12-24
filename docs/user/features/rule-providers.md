@@ -1,6 +1,6 @@
-English | [简体中文](rule-providers.zh-CN.md)
+[简体中文](rule-providers.zh-CN.md) | English
 
-[User guide](../README.md)
+[User guide](../README.en.md)
 
 # Rule providers
 
@@ -17,6 +17,8 @@ Open **Rule providers** and choose **New rule provider**. The filename determine
 Choose **Text** or **Binary / MRS** as the content type. Existing records default to text. Text remains UTF-8 and limited to 4 MiB. Binary files are hosted as original bytes, not converted to MRS or another format, and are served as `application/octet-stream`; the same 4 MiB limit applies.
 
 File imports and remote URLs suggest a content type from known suffixes: `.mrs` selects binary; `.txt`, `.yaml`, `.ini`, `.conf`, `.rules`, `.sgmodule`, `.pac` and other known text suffixes select text. URL queries and fragments are ignored. Unknown suffixes keep your selection. A manually selected type takes priority over filename suggestions; switching types retains the original imported file and validates UTF-8 before showing it as text. Suffixes are only a convenience: the server does not trust file extensions. Text imports reject invalid UTF-8; scripts and HTML are never executed or rendered.
+
+The text editor shows line numbers and selects syntax highlighting from the filename or content. It flags YAML and JavaScript syntax errors as you type. Cached text from a remote source is read-only.
 
 Manual binary edits retain the existing file unless a replacement is selected. Remote binary providers fetch their source directly without a local upload. Binary files must not be empty. Changing a remote provider’s content type fetches the new format before updating the record; failure leaves both its configuration and cached content unchanged.
 

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -22,6 +23,14 @@ import (
 	"gopkg.in/yaml.v3"
 	"gorm.io/gorm"
 )
+
+func TestSubscriptionRequestErrorRedactsConnectionURL(t *testing.T) {
+	failure := &url.Error{Op: "Get", URL: "https://example.test/sub?token=test-only", Err: context.DeadlineExceeded}
+	got := subscriptionRequestError(failure)
+	if !errors.Is(got, context.DeadlineExceeded) || strings.Contains(got.Error(), "test-only") {
+		t.Fatalf("expected the transport error without the subscription URL, got %v", got)
+	}
+}
 
 func TestGenerateProxyLinkReconstructsDNSStyleECH(t *testing.T) {
 	proxy := protocol.Proxy{
